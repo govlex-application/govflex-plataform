@@ -7,11 +7,23 @@ cd "$(dirname "$0")/.."
 
 REGIAO=${AWS_DEFAULT_REGION:-us-east-1}
 CONTA=$(aws sts get-caller-identity --query Account --output text)
-FONTES=${FONTES_BUCKET:-govflex-fontes-$CONTA}
-FRONT=${FRONT_BUCKET:-govflex-plataform-front-$CONTA}
-TABELA=${TRILHA_TABLE:-govflex-trilha}
-FUNCAO=${FUNCAO:-govflex-api}
-PAPEL=arn:aws:iam::$CONTA:role/govflex-lambda-role
+# PILHA separa uma publicação da outra na mesma conta: cada pilha tem papel, tabela, buckets, Lambda e link próprios
+PILHA=${PILHA:-govflex}
+if [ "$PILHA" = "govflex" ]; then
+  FONTES=${FONTES_BUCKET:-govflex-fontes-$CONTA}
+  FRONT=${FRONT_BUCKET:-govflex-plataform-front-$CONTA}
+  TABELA=${TRILHA_TABLE:-govflex-trilha}
+  FUNCAO=${FUNCAO:-govflex-api}
+  COMENTARIO=govflex-demo
+else
+  FONTES=$PILHA-fontes-$CONTA
+  FRONT=$PILHA-front-$CONTA
+  TABELA=$PILHA-trilha
+  FUNCAO=$PILHA-api
+  COMENTARIO=$PILHA-demo
+fi
+NOME_PAPEL=$PILHA-lambda-role
+PAPEL=arn:aws:iam::$CONTA:role/$NOME_PAPEL
 
 # valida a configuração antes de tocar em qualquer recurso publicado
 # Deploy is demo by default; corporate identity must be configured separately.
@@ -20,6 +32,37 @@ export IA_SIMULADA=${IA_SIMULADA:-false}
 if [ "$DEMO_MODE" = "true" ] && [ -z "${DEMO_SESSION_SECRET:-}" ]; then
   echo "Defina DEMO_SESSION_SECRET antes de publicar a demo em várias instâncias." >&2
   exit 1
+fi
+
+# pilha nova: cria o que ainda não existe
+for B in "$FONTES" "$FRONT"; do
+  if ! aws s3api head-bucket --bucket "$B" >/dev/null 2>&1; then
+    echo "> criando bucket $B"
+    aws s3api create-bucket --bucket "$B" >/dev/null
+    aws s3api put-public-access-block --bucket "$B" --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+  fi
+done
+# a trilha cita a versão do objeto de cada fonte
+aws s3api put-bucket-versioning --bucket "$FONTES" --versioning-configuration Status=Enabled
+if ! aws dynamodb describe-table --table-name "$TABELA" >/dev/null 2>&1; then
+  echo "> criando tabela $TABELA"
+  aws dynamodb create-table --table-name "$TABELA" --billing-mode PAY_PER_REQUEST \
+    --attribute-definitions AttributeName=pk,AttributeType=S AttributeName=sk,AttributeType=S \
+    --key-schema AttributeName=pk,KeyType=HASH AttributeName=sk,KeyType=RANGE >/dev/null
+  aws dynamodb wait table-exists --table-name "$TABELA"
+fi
+if ! aws iam get-role --role-name "$NOME_PAPEL" >/dev/null 2>&1; then
+  echo "> criando papel $NOME_PAPEL"
+  aws iam create-role --role-name "$NOME_PAPEL" --assume-role-policy-document \
+    '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"lambda.amazonaws.com"},"Action":"sts:AssumeRole"}]}' >/dev/null
+  aws iam attach-role-policy --role-name "$NOME_PAPEL" --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+  aws iam put-role-policy --role-name "$NOME_PAPEL" --policy-name runtime --policy-document "{\"Version\":\"2012-10-17\",\"Statement\":[
+    {\"Effect\":\"Allow\",\"Action\":[\"s3:GetObject\",\"s3:PutObject\",\"s3:GetObjectVersion\"],\"Resource\":\"arn:aws:s3:::$FONTES/*\"},
+    {\"Effect\":\"Allow\",\"Action\":[\"s3:ListBucket\",\"s3:ListBucketVersions\"],\"Resource\":\"arn:aws:s3:::$FONTES\"},
+    {\"Effect\":\"Allow\",\"Action\":[\"dynamodb:PutItem\",\"dynamodb:Query\"],\"Resource\":\"arn:aws:dynamodb:$REGIAO:$CONTA:table/$TABELA\"},
+    {\"Effect\":\"Allow\",\"Action\":[\"bedrock:InvokeModel\"],\"Resource\":\"*\"}]}"
+  # o IAM demora alguns segundos para liberar o papel para a Lambda
+  sleep 12
 fi
 
 echo "> fontes em s3://$FONTES"
@@ -71,14 +114,22 @@ DOMINIO_API=$(echo "$URL" | sed -E 's#https://([^/]+)/?#\1#')
 echo "> front em s3://$FRONT"
 aws s3 sync frontend "s3://$FRONT" --delete --cache-control "no-cache" --only-show-errors
 
-DIST=$(aws cloudfront list-distributions --query "DistributionList.Items[?Comment=='govflex-demo'].Id | [0]" --output text)
+DIST=$(aws cloudfront list-distributions --query "DistributionList.Items[?Comment=='$COMENTARIO'].Id | [0]" --output text)
 if [ "$DIST" = "None" ] || [ -z "$DIST" ]; then
   echo "> criando CloudFront"
-  OAI=$(aws cloudfront list-cloud-front-origin-access-identities --query 'CloudFrontOriginAccessIdentityList.Items[0].Id' --output text)
+  OAI=$(aws cloudfront list-cloud-front-origin-access-identities --query "CloudFrontOriginAccessIdentityList.Items[?Comment=='$PILHA-front'].Id | [0]" --output text)
+  if [ "$OAI" = "None" ] || [ -z "$OAI" ]; then
+    OAI=$(aws cloudfront create-cloud-front-origin-access-identity --cloud-front-origin-access-identity-config "CallerReference=$PILHA-$(date +%s),Comment=$PILHA-front" --query CloudFrontOriginAccessIdentity.Id --output text)
+  fi
+  # a identidade recém-criada leva alguns segundos para ser aceita na política do bucket
+  for _ in 1 2 3 4 5 6; do
+    aws s3api put-bucket-policy --bucket "$FRONT" --policy "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"AWS\":\"arn:aws:iam::cloudfront:user/CloudFront Origin Access Identity $OAI\"},\"Action\":\"s3:GetObject\",\"Resource\":\"arn:aws:s3:::$FRONT/*\"}]}" 2>/dev/null && break
+    sleep 5
+  done
   cat > .dist/cf.json <<JSON
 {
-  "CallerReference": "govflex-$(date +%s)",
-  "Comment": "govflex-demo",
+  "CallerReference": "$PILHA-$(date +%s)",
+  "Comment": "$COMENTARIO",
   "Enabled": true,
   "DefaultRootObject": "index.html",
   "PriceClass": "PriceClass_100",
