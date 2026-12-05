@@ -609,5 +609,16 @@ test("chat simulado busca cláusula de multa em vez do valor total, combina valo
     contratoId: transLeste.id,
     mensagem: "Qual o prazo de pagamento da TransLeste?",
   });
+  assert.equal(rParcial.bloqueadoPorAcesso, false);
   assert.match(rParcial.resposta, /não encontrei menção a "pagamento"/i);
+
+  // 4) Siglas de índice econômico como IGP-M não disparam bloqueio de acesso
+  const rIgpm = await conversarSobreContratos({
+    state,
+    user: ana,
+    contratoId: transLeste.id,
+    mensagem: "O reajuste da TransLeste é pelo IGP-M?",
+  });
+  assert.equal(rIgpm.bloqueadoPorAcesso, false);
+  assert.match(rIgpm.resposta, /IGP-M|reajuste/i);
 });

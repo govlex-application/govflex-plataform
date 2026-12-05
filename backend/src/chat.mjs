@@ -389,10 +389,17 @@ function referenciaForaDoEscopo(pergunta, escopo, carteirasUsuario = []) {
   const idsPermitidos = new Set(escopo.map((c) => normalizar(c.id)));
   const carteirasPermitidas = (carteirasUsuario || []).map((k) => normalizar(k));
   const palavrasAutorizadas = new Set();
+  const textosAutorizados = [];
   for (const c of escopo) {
     for (const p of palavrasRelevantes(c.contraparte)) palavrasAutorizadas.add(p);
     for (const p of palavrasRelevantes(c.objeto)) palavrasAutorizadas.add(p);
+    for (const v of c.versoes || []) {
+      for (const s of v.segmentos || []) {
+        if (s?.texto) textosAutorizados.push(normalizar(s.texto));
+      }
+    }
   }
+  const corpusAutorizado = textosAutorizados.join("\n");
   for (const cart of carteirasPermitidas) {
     for (const p of cart.match(/\p{L}{2,}/gu) || []) palavrasAutorizadas.add(p);
   }
@@ -448,7 +455,11 @@ function referenciaForaDoEscopo(pergunta, escopo, carteirasUsuario = []) {
   const reProprio =
     /(?<=[^\s.!?\n:]\s+)([\p{Lu}][\p{L}0-9.&-]{2,}(?:\s+[\p{Lu}][\p{L}0-9.&-]{2,})*)/gu;
   for (const match of pergunta.matchAll(reProprio)) {
-    const palavras = (normalizar(match[1]).match(/\p{L}{3,}/gu) || []).filter(
+    const bruto = match[1].trim();
+    if (/^[\p{Lu}0-9-]+$/u.test(bruto) && bruto.length <= 10) continue;
+    const normBruto = normalizar(bruto);
+    if (corpusAutorizado && contemTermo(corpusAutorizado, normBruto)) continue;
+    const palavras = (normBruto.match(/\p{L}{3,}/gu) || []).filter(
       (p) => !STOPWORDS_CONTRAPARTE.has(p),
     );
     if (!palavras.length) continue;
@@ -456,7 +467,8 @@ function referenciaForaDoEscopo(pergunta, escopo, carteirasUsuario = []) {
       (p) =>
         palavrasAutorizadas.has(p) ||
         TERMOS_DOMINIO_AUTORIZADOS.has(p) ||
-        NOMES_GENERICOS_CONTRATO.has(p),
+        NOMES_GENERICOS_CONTRATO.has(p) ||
+        (corpusAutorizado && contemTermo(corpusAutorizado, p)),
     );
     if (!tudoReconhecido) return true;
   }
