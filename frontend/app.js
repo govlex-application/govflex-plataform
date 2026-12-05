@@ -133,7 +133,7 @@ const tour = createTour({
       selector: "#openChat",
       title: "Chat de IA sobre contratos",
       text: "Faça perguntas sobre cláusulas, valores, alterações e pendências apenas dos contratos das suas carteiras autorizadas.",
-      placement: "bottom",
+      placement: "top",
     },
   ],
 });
@@ -611,16 +611,24 @@ function openChat() {
     chatScopeId = selected;
   }
   syncChatScope();
+  $("openChat").hidden = true;
+  $("openChat").setAttribute("aria-expanded", "true");
   $("chatDrawer").hidden = false;
   renderChat();
   $("chatInput").focus();
 }
 function closeChat(returnFocus = true) {
   $("chatDrawer").hidden = true;
-  if (returnFocus) $("openChat")?.focus();
+  const openBtn = $("openChat");
+  if (openBtn) {
+    openBtn.setAttribute("aria-expanded", "false");
+    openBtn.hidden = $("workspace").hidden;
+    if (returnFocus && !openBtn.hidden) openBtn.focus();
+  }
 }
 function resetChat() {
   closeChat(false);
+  $("openChat").hidden = true;
   chatMessages = [];
   chatScopeId = "";
   chatPending = false;
@@ -724,7 +732,9 @@ async function enter() {
   $("login").hidden = true;
   $("workspace").hidden = false;
   $("identity").innerHTML =
-    `<span>${esc(user.nome)} · ${esc(user.papel)}</span><button id="openChat" type="button">Chat de IA</button><button id="startTour" type="button" class="secondary">Guia da página</button>${config.demo ? '<button id="switchProfile" type="button" class="secondary">Trocar perfil</button>' : ""}`;
+    `<span>${esc(user.nome)} · ${esc(user.papel)}</span><button id="startTour" type="button" class="secondary">Guia da página</button>${config.demo ? '<button id="switchProfile" type="button" class="secondary">Trocar perfil</button>' : ""}`;
+  $("openChat").hidden = false;
+  $("openChat").setAttribute("aria-expanded", "false");
   $("openChat").onclick = openChat;
   $("startTour").onclick = () => tour.start(true);
   if (config.demo)

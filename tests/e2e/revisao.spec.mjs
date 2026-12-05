@@ -252,6 +252,7 @@ test("chat de IA responde sobre contratos autorizados e bloqueia contratos sem a
   page.on("pageerror", (e) => errors.push(e.message));
 
   await page.goto("/workspace.html");
+  await expect(page.locator("#openChat")).toBeHidden();
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Contratos", exact: true }),
@@ -262,9 +263,24 @@ test("chat de IA responde sobre contratos autorizados e bloqueia contratos sem a
       .click();
   }
 
-  await page.getByRole("button", { name: "Chat de IA", exact: true }).click();
+  const openChatBtn = page.getByRole("button", {
+    name: "Chat de IA",
+    exact: true,
+  });
+  await expect(openChatBtn).toBeVisible();
+  const vp = page.viewportSize();
+  const fabBox = await openChatBtn.boundingBox();
+  expect(fabBox.x + fabBox.width).toBeGreaterThanOrEqual(vp.width - 40);
+  expect(fabBox.y + fabBox.height).toBeGreaterThanOrEqual(vp.height - 40);
+
+  await openChatBtn.click();
   const drawer = page.locator("#chatDrawer");
   await expect(drawer).toBeVisible();
+  await expect(openChatBtn).toBeHidden();
+  const drawerBox = await drawer.boundingBox();
+  expect(drawerBox.x + drawerBox.width).toBeGreaterThanOrEqual(vp.width - 40);
+  expect(drawerBox.y + drawerBox.height).toBeGreaterThanOrEqual(vp.height - 40);
+  expect(drawerBox.y).toBeGreaterThan(0);
   await expect(drawer.locator("#chatAccessNote")).toContainText(
     "Fornecedores TI, Logística",
   );
@@ -299,7 +315,10 @@ test("chat de IA responde sobre contratos autorizados e bloqueia contratos sem a
 
   // Troca para Carla Mendes: histórico e rascunho limpam e gaveta fecha
   await drawer.getByRole("button", { name: "Fechar", exact: true }).click();
+  await expect(openChatBtn).toBeVisible();
+  await expect(openChatBtn).toBeFocused();
   await page.getByRole("button", { name: "Trocar perfil" }).click();
+  await expect(openChatBtn).toBeHidden();
   await page.getByLabel("Perfil da demonstração").selectOption("carla.mendes");
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
   await expect(
