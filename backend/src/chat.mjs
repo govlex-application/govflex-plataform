@@ -739,7 +739,23 @@ function buscarSegmentosPorPalavras(c, palavras) {
   return pontuados.sort((a, b) => b.pontos - a.pontos).slice(0, 3);
 }
 
-function respostaLocal({ escopo, state, user, mensagem, agora }) {
+function contratosMencionadosNoTexto(texto, escopo) {
+  const norm = normalizar(texto);
+  return escopo.filter((c) => {
+    if (norm.includes(normalizar(c.id))) return true;
+    const palavrasC = palavrasRelevantes(c.contraparte);
+    return palavrasC.some((p) => contemTermo(norm, p));
+  });
+}
+
+function respostaLocal({
+  escopo,
+  state,
+  user,
+  mensagem,
+  historico = [],
+  agora,
+}) {
   if (!escopo.length) {
     return {
       texto: `Não há contratos disponíveis nas suas carteiras autorizadas (${user.carteiras.join(", ")}). Cadastre um contrato ou carregue os exemplos das suas carteiras.`,
@@ -748,12 +764,26 @@ function respostaLocal({ escopo, state, user, mensagem, agora }) {
   }
 
   const normMsg = normalizar(mensagem);
-  const mencionados = escopo.filter((c) => {
-    if (normMsg.includes(normalizar(c.id))) return true;
-    const palavrasC = palavrasRelevantes(c.contraparte);
-    return palavrasC.some((p) => contemTermo(normMsg, p));
-  });
-  const alvo = mencionados.length ? mencionados : escopo;
+  const mencionados = contratosMencionadosNoTexto(mensagem, escopo);
+  let alvo = mencionados;
+  if (
+    !alvo.length &&
+    Array.isArray(historico) &&
+    historico.length &&
+    !/todos os contratos|todas as carteiras|quais contratos|listar|minha carteira|minhas carteiras|tenho acesso|quantos contratos/.test(
+      normMsg,
+    )
+  ) {
+    for (let i = historico.length - 1; i >= 0; i -= 1) {
+      const textoTurno = historico[i]?.texto || "";
+      const encontrados = contratosMencionadosNoTexto(textoTurno, escopo);
+      if (encontrados.length) {
+        alvo = encontrados;
+        break;
+      }
+    }
+  }
+  if (!alvo.length) alvo = escopo;
   const citados = alvo.map((c) => ({
     id: c.id,
     contraparte: c.contraparte,
@@ -1008,6 +1038,7 @@ export async function conversarSobreContratos({
       state,
       user,
       mensagem: pergunta,
+      historico,
       agora,
     });
     return {
@@ -1265,6 +1296,7 @@ export async function conversarSobreContratos({
       state,
       user,
       mensagem: pergunta,
+      historico,
       agora,
     });
     return {

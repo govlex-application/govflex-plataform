@@ -558,3 +558,21 @@ test("chat informa quando nova minuta ainda não foi comparada em vez de dizer q
   assert.match(r.resposta, /ainda não foi comparada/i);
   assert.doesNotMatch(r.resposta, /nenhuma alteração pendente|nenhuma diferença/i);
 });
+
+test("chat simulado preserva contrato mencionado no histórico em perguntas de seguimento", async () => {
+  await carregarExemplo(repo, ana);
+  const state = await repo.ler(ana.organizacao);
+
+  const r = await conversarSobreContratos({
+    state,
+    user: ana,
+    mensagem: "E qual é o valor?",
+    historico: [
+      { papel: "usuario", texto: "Me fale sobre a DataPonte" },
+      { papel: "assistente", texto: "DataPonte Sistemas Ltda está na carteira Fornecedores TI." },
+    ],
+  });
+  assert.match(r.resposta, /DataPonte/);
+  assert.doesNotMatch(r.resposta, /TransLeste/);
+  assert.equal(r.contratosCitados.length, 1);
+});
