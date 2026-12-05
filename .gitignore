@@ -2,3 +2,7 @@ node_modules/
 .dist/
 *.zip
 .env
+
+.data/
+playwright-report/
+test-results/
