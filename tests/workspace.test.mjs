@@ -598,6 +598,32 @@ test("marca d'água DOCX mantém sectPr como último filho", async () => {
   }
 });
 
+test("DOCX marcado comprime texto repetido", async () => {
+  const zip = new JSZip();
+  const texto = "Texto repetido de contrato. ".repeat(2000);
+  zip.file(
+    "[Content_Types].xml",
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+  );
+  zip.file(
+    "word/document.xml",
+    `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>${texto}</w:t></w:r></w:p></w:body></w:document>`,
+  );
+  const bytes = await zip.generateAsync({ type: "nodebuffer" });
+  const c = await create();
+  const minuta = await op("anexar", {
+    contratoId: c.id,
+    nome: "minuta.docx",
+    base64: bytes.toString("base64"),
+  });
+  const documento = await op("documento", {
+    contratoId: c.id,
+    versaoId: minuta.versoes[0].id,
+  });
+  const marcado = Buffer.from(documento.base64, "base64");
+  assert.ok(marcado.length < bytes.length * 1.5);
+});
+
 test("PDF sem aprovação mantém páginas e inclui marca d'água", async () => {
   const bytes = makePdf(
     "Pagamento em trinta dias apos recebimento da nota fiscal do fornecedor.",

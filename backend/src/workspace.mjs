@@ -110,7 +110,10 @@ async function aplicarMarcaDagua(v) {
       xml = `${xml.slice(0, fimComMarca)}${paragrafo}${xml.slice(fimComMarca)}`;
     }
     zip.file("word/document.xml", xml);
-    return zip.generateAsync({ type: "nodebuffer" });
+    return zip.generateAsync({
+      type: "nodebuffer",
+      compression: "DEFLATE",
+    });
   }
   if (ext === "pdf") {
     const documento = await PDFDocument.load(bytes);
