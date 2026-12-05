@@ -141,10 +141,20 @@ export async function handler(evento) {
       // o registro de envio amarra arquivo, aprovações, política e signatários
       const atual = await fontes.ler(CHAVE_REGISTRO(contratoId));
       const cadastro = JSON.parse(atual.conteudo);
-      // se o cadastro mudou entre a conferência e a gravação, o envio não vale
+      // se o cadastro ou a aprovação mudou entre a conferência e a gravação, o envio não vale
       const versaoAtual = cadastro.versoes.find((v) => v.versao === cadastro.versaoFinal);
-      if (cadastro.versaoFinal !== c.contrato.versaoFinal || versaoAtual?.hashSha256 !== c.contrato.hashSha256 || cadastro.statusAssinatura === 'enviado') {
-        const motivo = 'O cadastro do contrato mudou durante o envio. Confira de novo.';
+      const docAprov = c.documentos.find((d) => d.tipo === 'Aprovação do Jurídico');
+      const aprovAtual = docAprov ? await fontes.ler(docAprov.chave) : null;
+      const apjAtual = aprovAtual ? JSON.parse(aprovAtual.conteudo) : null;
+      const aprovacaoValida = Boolean(
+        apjAtual &&
+        apjAtual.contratoId === contratoId &&
+        apjAtual.situacao === 'ativa' &&
+        apjAtual.versao === c.contrato.versaoFinal &&
+        apjAtual.hashSha256 === c.contrato.hashSha256
+      );
+      if (!aprovacaoValida || cadastro.versaoFinal !== c.contrato.versaoFinal || versaoAtual?.hashSha256 !== c.contrato.hashSha256 || cadastro.statusAssinatura === 'enviado') {
+        const motivo = 'O cadastro ou a aprovação do contrato mudou durante o envio. Confira de novo.';
         await trilha.registrar({ tipo: 'recusa', usuarioId, contratoId, texto: `Envio recusado a ${quem}: ${motivo}` });
         return resposta(409, { enviado: false, mensagem: `Envio recusado. ${motivo}` });
       }

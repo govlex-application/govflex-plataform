@@ -306,6 +306,31 @@ test('envio: recusado com pendência, sem permissão e sem acesso; aceito uma ve
   assert.equal(r.veredito, 'LIBERADO');
 });
 
+test('envio: recusa com 409 se a aprovação mudar para outro contrato durante o envio', async () => {
+  const base = fontesEmMemoria(DIR);
+  let trocou = false;
+  const fontes = {
+    listar: (p) => base.listar(p),
+    escrever: (k, c) => base.escrever(k, c),
+    async ler(chave) {
+      if (chave === CHAVE_REGISTRO(ID)) {
+        if (trocou) await aplicarCenario(base, 3);
+        else trocou = true;
+      }
+      return base.ler(chave);
+    },
+  };
+  configurar({ fontes, trilha: trilhaEmMemoria(), relogio: () => AGORA, chamarModelo: iaSimulada({ explicacao: ['Ok [D1].'], documentos_citados: ['D1'] }) });
+  const resp = await handler({
+    rawPath: '/api/enviar',
+    requestContext: { http: { method: 'POST' } },
+    body: JSON.stringify({ usuarioId: 'ana.souza' }),
+  });
+  assert.equal(resp.statusCode, 409);
+  const cadastro = JSON.parse((await base.ler(CHAVE_REGISTRO(ID))).conteudo);
+  assert.equal(cadastro.statusAssinatura, 'aguardando_envio');
+});
+
 test('perfil sem acesso não recebe dado do contrato em nenhuma rota', async () => {
   const { chamar } = api();
   await chamar('POST', '/api/cenario', { usuarioId: 'ana.souza', cenario: 2 });
