@@ -347,3 +347,32 @@ test("rota POST /api/chat exige sessão, origem e registra auditoria sem aceitar
   const listaCarla = await op("listar", {}, carla);
   assert.ok(listaCarla.eventos.some((e) => e.tipo === "chat_contrato"));
 });
+
+test("auditoria do chat geral não vaza perguntas ou IDs de outra carteira", async () => {
+  await carregarExemplo(repo, ana);
+
+  // Ana (Fornecedores TI + Logística) faz pergunta no chat geral sobre TransLeste (Logística)
+  await op(
+    "chat",
+    { mensagem: "Qual o valor do contrato da TransLeste?" },
+    ana,
+  );
+
+  // Ana vê o próprio evento na trilha
+  const listaAna = await op("listar", {}, ana);
+  const eventosAna = listaAna.eventos.filter((e) => e.tipo === "chat_contrato");
+  assert.equal(eventosAna.length, 1);
+
+  // Usuário com acesso apenas a Fornecedores TI não pode ver o evento do chat geral da Ana
+  const apenasTI = {
+    ...ana,
+    id: "somente.ti",
+    nome: "Usuário Somente TI",
+    carteiras: ["Fornecedores TI"],
+  };
+  const listaSomenteTI = await op("listar", {}, apenasTI);
+  assert.equal(
+    listaSomenteTI.eventos.filter((e) => e.tipo === "chat_contrato").length,
+    0,
+  );
+});

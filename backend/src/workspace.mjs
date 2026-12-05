@@ -250,11 +250,13 @@ export function visao(state, user) {
       )
       .map(summary),
     eventos: state.eventos
-      .filter(
-        (e) =>
-          e.organizacao === user.organizacao &&
-          user.carteiras.includes(e.carteira),
-      )
+      .filter((e) => {
+        if (e.organizacao !== user.organizacao) return false;
+        if (Array.isArray(e.carteirasEscopo) && e.carteirasEscopo.length) {
+          return e.carteirasEscopo.every((c) => user.carteiras.includes(c));
+        }
+        return user.carteiras.includes(e.carteira);
+      })
       .slice(-100)
       .reverse(),
   };
@@ -318,12 +320,26 @@ export async function operar({ repo, user, acao, body, chamarModelo }) {
       })),
       chamarModelo,
     });
+    const idsCitados = [
+      ...new Set(resultado.contratosCitados.map((x) => x.id)),
+    ];
+    const carteirasCitadas = [
+      ...new Set(
+        idsCitados
+          .map((cid) => state.contratos.find((c) => c.id === cid)?.carteira)
+          .filter(Boolean),
+      ),
+    ];
+    const carteirasEscopo = contratoEscopo
+      ? [contratoEscopo.carteira]
+      : [...new Set([...(user.carteiras || []), ...carteirasCitadas])];
     const detalheEvento = {
       chatId: resultado.id,
       mensagem,
       modo: resultado.modo,
       bloqueadoPorAcesso: Boolean(resultado.bloqueadoPorAcesso),
-      contratosCitados: resultado.contratosCitados.map((x) => x.id),
+      contratosCitados: idsCitados,
+      ...(contratoEscopo ? {} : { carteirasEscopo }),
     };
     let salvo = false;
     for (let tentativa = 0; tentativa < 3; tentativa += 1) {
@@ -331,7 +347,13 @@ export async function operar({ repo, user, acao, body, chamarModelo }) {
         tentativa === 0 ? state : await repo.ler(user.organizacao);
       const alvo = contratoEscopo
         ? acessar(atualState, user, contratoEscopo.id)
-        : { id: null, carteira: user.carteiras[0] || "" };
+        : {
+            id: null,
+            carteira:
+              carteirasCitadas.length === 1
+                ? carteirasCitadas[0]
+                : user.carteiras[0] || "",
+          };
       registrar(atualState, user, alvo, "chat_contrato", detalheEvento);
       if (
         Buffer.byteLength(JSON.stringify(atualState)) > 40 * 1024 * 1024 ||
