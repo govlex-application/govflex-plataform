@@ -103,6 +103,7 @@ function desenharVerificacoes(c) {
 
 function desenharExplicacao(e) {
   mostrar('blocoExplicacao', Boolean(e));
+  mostrar('blocoPergunta', Boolean(e && e.disponivel));
   if (!e) return;
   $('origemIA').textContent = e.modelo ? `Texto gerado agora pelo Claude, no Amazon Bedrock (modelo ${e.modelo}),` : 'Texto gerado por IA';
   $('explicacao').innerHTML = e.frases.map((f) => `<li>${esc(f)}</li>`).join('');
@@ -176,7 +177,7 @@ async function conferir(cenario, pergunta) {
     const c = await post('/api/conferir', { pergunta: pergunta || undefined });
     ocupado(false);
     desenhar(c);
-    document.querySelector('.explicacao').open = Boolean(pergunta);
+    if (pergunta) $('blocoPergunta').scrollIntoView({ block: 'center' });
   } catch {
     ocupado(false);
     mostrar('falha', true);
@@ -232,6 +233,12 @@ $('formPergunta').addEventListener('submit', (e) => {
   e.preventDefault();
   const texto = $('pergunta').value.trim();
   if (texto) conferir(null, texto);
+});
+$('formPergunta').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-pergunta]');
+  if (!b) return;
+  $('pergunta').value = b.dataset.pergunta;
+  conferir(null, b.dataset.pergunta);
 });
 // trocar de perfil limpa o resultado: nada do perfil anterior fica na tela
 function limpar() {

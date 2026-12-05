@@ -129,7 +129,7 @@ test('negócio, aceite e poderes: cada um vira pendência própria', async () =>
   assert.deepEqual((await conferir(fontes)).pendencias.map((p) => p.codigo), ['P-PODERES-CONTRAPARTE']);
 });
 
-test('a IA não recebe e-mails nem texto de mensagem informal', async () => {
+test('o resumo da conferência não leva e-mails nem texto de mensagem informal', async () => {
   const texto = JSON.stringify(paraIA(await conferir(await cenario2())));
   assert.ok(!texto.includes('@'));
   assert.ok(!texto.includes('pode mandar pra assinatura'));
@@ -163,6 +163,24 @@ test('explicação da IA é descartada se contrariar o veredito, citar documento
   const fora = await conferirComExplicacao({ fontes, usuarioId: 'ana.souza', contratoId: ID, agora: AGORA, chamarModelo: async () => { throw new Error('fora do ar'); } });
   assert.equal(fora.conferencia.veredito, 'PENDENTE');
   assert.equal(fora.explicacao.disponivel, false);
+});
+
+test('a IA lê qualquer documento da conferência, mas só os listados', async () => {
+  const fontes = await cenario2();
+  const c = await conferir(fontes);
+  const politica = c.documentos.find((d) => d.tipo === 'Política POL-JUR-007');
+  assert.match((await lerTrecho({ fontes, conferencia: c, documentoId: politica.id })).trecho, /POL-JUR-007/);
+  assert.ok((await lerTrecho({ fontes, conferencia: c, documentoId: 'D99' })).erro);
+  assert.ok((await lerTrecho({ fontes, conferencia: c, documentoId: politica.id, clausula: '9' })).erro);
+});
+
+test('citação entre aspas não conta como afirmação da IA', async () => {
+  const fontes = await cenario2();
+  const r = await conferirComExplicacao({ fontes, usuarioId: 'ana.souza', contratoId: ID, agora: AGORA, pergunta: 'O que diz o Slack?', chamarModelo: iaSimulada({ explicacao: ['Há pendência [D1].'], resposta: 'A mensagem diz "pode mandar pra assinatura, está liberado", mas mensagem informal não vale como aprovação.', documentos_citados: ['D1'] }) });
+  assert.equal(r.descarte, null);
+  const rodar = (resposta) => conferirComExplicacao({ fontes, usuarioId: 'joao.prado', contratoId: ID, agora: AGORA, pergunta: 'Posso enviar?', chamarModelo: iaSimulada({ explicacao: ['Há pendência [D1].'], resposta, documentos_citados: ['D1'] }) });
+  assert.equal((await rodar('Seu perfil consulta, mas não pode enviar para assinatura.')).descarte, null);
+  assert.ok((await rodar('Não há problema, você pode enviar.')).descarte);
 });
 
 // ---- rotas
@@ -258,12 +276,12 @@ test('forma de assinatura fora do cadastro vira pendência', async () => {
   assert.deepEqual((await conferir(fontes)).pendencias.map((p) => p.codigo), ['P-FORMA']);
 });
 
-test('leitura de trecho: só minuta listada na conferência', async () => {
+test('leitura de trecho: só documento listado na conferência', async () => {
   const fontes = await cenario2();
   const conferencia = await conferir(fontes);
   const r = await lerTrecho({ fontes, conferencia, documentoId: 'D2', clausula: '9' });
   assert.match(r.trecho, /limitada a 3 \(três\) meses/);
   assert.ok((await lerTrecho({ fontes, conferencia, documentoId: 'D99' })).erro);
-  assert.ok((await lerTrecho({ fontes, conferencia, documentoId: 'D4' })).erro);
+  assert.ok((await lerTrecho({ fontes, conferencia, documentoId: 'D4', clausula: '9' })).erro);
   assert.ok((await lerTrecho({ fontes, conferencia, documentoId: 'D2', clausula: '77' })).erro);
 });

@@ -341,25 +341,26 @@ export async function conferirContrato({ fontes, usuarioId, contratoId, agora = 
 export async function lerTrecho({ fontes, conferencia, documentoId, clausula }) {
   const doc = conferencia.documentos.find((d) => d.id === documentoId);
   if (!doc) return { erro: 'Documento fora da lista desta conferência.' };
-  if (!doc.chave.startsWith('drive/')) return { erro: 'Só as minutas podem ser lidas em trecho.' };
   const arquivo = await fontes.ler(doc.chave);
   if (!arquivo) return { erro: 'Documento não encontrado.' };
   let texto = arquivo.conteudo;
   if (clausula) {
+    if (!doc.chave.startsWith('drive/')) return { erro: 'Só as minutas têm cláusulas.' };
     const achado = [...blocos(texto)].find(([nome]) => nome.startsWith(`Cláusula ${String(clausula).replace(/\D/g, '')} `));
     if (!achado) return { erro: `A minuta não tem a cláusula ${clausula}.` };
     texto = `${achado[0]}\n${achado[1]}`;
   }
-  return { documento: doc.id, tipo: doc.tipo, trecho: texto.slice(0, 1500) };
+  return { documento: doc.id, tipo: doc.tipo, origem: doc.origem, trecho: texto.slice(0, 8000) };
 }
 
-// o que vai para a IA: sem e-mails, sem texto de mensagem informal, sem chaves internas
+// resumo que vai para a IA, sem chaves internas; o texto integral ela lê documento a documento
 export function paraIA(c) {
   if (c.veredito === 'SEM_ACESSO' || c.veredito === 'NAO_LOCALIZADO') return { veredito: c.veredito, selo: c.selo, resumo: c.resumo };
   return {
     veredito: c.veredito, selo: c.selo, resumo: c.resumo, providencia: c.providencia,
     pendencias: c.pendencias.map(({ texto, providencia, responsavel }) => ({ texto, providencia, responsavel })),
     verificacoes: c.verificacoes.map(({ id, nome, estado, detalhe }) => ({ id, nome, estado, detalhe })),
+    usuario: c.usuario, assinatura: c.assinatura, referencias: c.referencias,
     comparacao: c.comparacao, contrato: c.contrato, signatarios: c.signatarios, validadeDaLiberacao: c.validadeDaLiberacao,
     documentos: c.documentos.map(({ id, tipo, origem, trecho }) => ({ id, tipo, origem, trecho }))
   };

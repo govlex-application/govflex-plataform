@@ -121,19 +121,30 @@
         <ul id="documentos" class="documentos"></ul>
       </section>
 
+      <section id="blocoPergunta" class="cartao" aria-labelledby="tPerg">
+        <h2 id="tPerg">Pergunte à IA</h2>
+        <p class="nota">Ela responde sobre o que o seu perfil pode ver aqui: contrato, minutas, políticas, aprovações, poderes, mensagens e registro de atos. Não altera o resultado e não é orientação jurídica.</p>
+        <form id="formPergunta" class="pergunta">
+          <label for="pergunta" class="oculto-visual">Sua pergunta</label>
+          <div class="pergunta-linha">
+            <input id="pergunta" maxlength="400" autocomplete="off" placeholder="Ex.: o que a política exige antes do envio?" />
+            <button type="submit">Perguntar</button>
+          </div>
+          <div class="sugestoes">
+            <button type="button" data-pergunta="Qual é o fluxo até o contrato poder ser enviado para assinatura?">Qual é o fluxo até o envio?</button>
+            <button type="button" data-pergunta="O que dizem as políticas POL-JUR-007 e POL-FIN-003 sobre alçada de aprovação?">O que dizem as políticas?</button>
+            <button type="button" data-pergunta="Quem pode assinar por cada parte e de onde vêm esses poderes?">Quem pode assinar?</button>
+            <button type="button" data-pergunta="O que o meu perfil pode fazer e o que já foi feito neste contrato?">O que já foi feito?</button>
+          </div>
+        </form>
+        <p id="respostaIA" class="resposta-ia"></p>
+      </section>
+
       <section id="blocoExplicacao" aria-labelledby="tExp">
         <details class="explicacao">
           <summary id="tExp">Explicação em linguagem simples</summary>
           <p class="nota"><span id="origemIA">Texto gerado por IA</span> a partir das verificações acima. Não altera o resultado e não é orientação jurídica.</p>
           <ul id="explicacao"></ul>
-          <p id="respostaIA" class="resposta-ia"></p>
-          <form id="formPergunta" class="pergunta">
-            <label for="pergunta">Pergunte sobre esta conferência</label>
-            <div class="pergunta-linha">
-              <input id="pergunta" maxlength="300" autocomplete="off" />
-              <button type="submit">Perguntar</button>
-            </div>
-          </form>
         </details>
       </section>
 

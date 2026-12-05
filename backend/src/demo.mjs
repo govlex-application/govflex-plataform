@@ -43,6 +43,14 @@ function paraTela(c) {
   return { ...resto, documentos: c.documentos.map(({ chave, ...d }) => d) };
 }
 
+// quem não tem acesso vê só os próprios atos, sem dado do contrato
+async function atosVisiveis(trilha, usuarioId, acesso) {
+  return (await trilha.listar(300))
+    .filter((e) => e.texto && (acesso || e.usuarioId === usuarioId))
+    .filter((e) => acesso || e.restrito)
+    .map((e) => ({ id: e.id, quando: `${dataHoraBR(e.registradoEm)}`, texto: acesso ? e.texto : e.textoSemAcesso }));
+}
+
 export async function handler(evento) {
   const { fontes, trilha, chamarModelo, relogio } = await dependencias();
   const agora = relogio ? relogio() : new Date();
@@ -74,9 +82,9 @@ export async function handler(evento) {
     }
 
     if (metodo === 'POST' && caminho === '/api/conferir') {
-      const pergunta = corpo.pergunta ? String(corpo.pergunta).slice(0, 300) : null;
+      const pergunta = corpo.pergunta ? String(corpo.pergunta).slice(0, 400) : null;
       const inicio = Date.now();
-      const r = await conferirComExplicacao({ fontes, usuarioId, contratoId, pergunta, chamarModelo, agora });
+      const r = await conferirComExplicacao({ fontes, usuarioId, contratoId, pergunta, chamarModelo, agora, lerAtos: async () => (await atosVisiveis(trilha, usuarioId, true)).slice(0, 40).map(({ quando, texto }) => ({ quando, texto })) });
       const c = r.conferencia;
       const acesso = temAcesso(c);
       await trilha.registrar({
@@ -138,10 +146,7 @@ export async function handler(evento) {
     if (metodo === 'GET' && caminho === '/api/registro') {
       const c = await conferirContrato({ fontes, usuarioId, contratoId, agora });
       const acesso = temAcesso(c);
-      const eventos = (await trilha.listar(300))
-        .filter((e) => e.texto && (acesso || e.usuarioId === usuarioId))
-        .filter((e) => acesso || e.restrito)
-        .map((e) => ({ id: e.id, quando: `${dataHoraBR(e.registradoEm)}`, texto: acesso ? e.texto : e.textoSemAcesso }));
+      const eventos = await atosVisiveis(trilha, usuarioId, acesso);
       return resposta(200, { atos: usuarioId && c.usuario ? eventos : [] });
     }
 

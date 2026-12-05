@@ -156,6 +156,12 @@ input { flex:1; min-width:0; font:inherit; min-height:48px; padding:10px 14px; b
 .pergunta { margin-top:12px; }
 .pergunta label { display:block; font-size:.9rem; color:var(--suave); margin-bottom:4px; }
 .pergunta-linha { display:flex; gap:8px; }
+.pergunta-linha input { flex:1; min-width:0; }
+.sugestoes { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+.sugestoes button { min-height:40px; padding:6px 14px; border-radius:999px; border:1px solid var(--vidro-borda); background:var(--vidro); color:var(--marinho); font-size:.9rem; font-weight:500; }
+.oculto-visual { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+.resposta-ia { white-space:pre-line; }
+.resposta-ia:empty { display:none; }
 .limite { max-width:70ch; color:var(--suave); }
 
 .atos { border-radius:var(--raio-p); padding:4px 16px; margin-top:10px; }
