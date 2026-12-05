@@ -259,6 +259,7 @@ export function createTour({ storageKey, steps }) {
     window.addEventListener("scroll", scheduleReposition, { passive: true });
     document.addEventListener("keydown", onKeyDown);
     render(true);
+    if (force) btnNext.focus({ preventScroll: true });
     return true;
   }
 
