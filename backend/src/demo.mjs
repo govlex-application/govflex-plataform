@@ -4,6 +4,7 @@ import { fontesS3, fontesEmMemoria, aplicarCenario, CHAVE_REGISTRO } from './fon
 import { trilhaDynamo, trilhaEmMemoria } from './trilha.mjs';
 import { conferirContrato, dataHoraBR, SELOS } from './camada.mjs';
 import { conferirComExplicacao } from './agente.mjs';
+import { CONTRATOS_EXEMPLO } from './workspace.mjs';
 
 const CONTRATO_DEMO = 'CTR-2026-0147';
 let deps = null;
@@ -51,6 +52,24 @@ async function atosVisiveis(trilha, usuarioId, acesso) {
     .map((e) => ({ id: e.id, quando: `${dataHoraBR(e.registradoEm)}`, texto: acesso ? e.texto : e.textoSemAcesso }));
 }
 
+async function listarOutrosContratos(fontes, contratoId) {
+  const contratos = new Map(
+    CONTRATOS_EXEMPLO.filter((c) => c.id !== contratoId).map((c) => [c.id, c]),
+  );
+  const prefixo = 'sistema-contratos/';
+  for (const chave of await fontes.listar(prefixo)) {
+    const nome = chave.slice(prefixo.length);
+    if (!nome.endsWith('.json') || nome.includes('/')) continue;
+    const fonte = await fontes.ler(chave);
+    if (!fonte) continue;
+    const cadastro = JSON.parse(fonte.conteudo);
+    const id = cadastro.id || nome.slice(0, -5);
+    if (id !== contratoId)
+      contratos.set(id, { id, contraparte: cadastro.contraparte });
+  }
+  return [...contratos.values()];
+}
+
 export async function handler(evento) {
   const { fontes, trilha, chamarModelo, relogio } = await dependencias();
   const agora = relogio ? relogio() : new Date();
@@ -85,7 +104,8 @@ export async function handler(evento) {
     if (metodo === 'POST' && caminho === '/api/conferir') {
       const pergunta = corpo.pergunta ? String(corpo.pergunta).slice(0, 400) : null;
       const inicio = Date.now();
-      const r = await conferirComExplicacao({ fontes, usuarioId, contratoId, pergunta, chamarModelo, agora, lerAtos: async () => (await atosVisiveis(trilha, usuarioId, true)).slice(0, 40).map(({ quando, texto }) => ({ quando, texto })) });
+      const outrosContratos = await listarOutrosContratos(fontes, contratoId);
+      const r = await conferirComExplicacao({ fontes, usuarioId, contratoId, pergunta, chamarModelo, agora, outrosContratos, lerAtos: async () => (await atosVisiveis(trilha, usuarioId, true)).slice(0, 40).map(({ quando, texto }) => ({ quando, texto })) });
       const c = r.conferencia;
       const acesso = temAcesso(c);
       await trilha.registrar({

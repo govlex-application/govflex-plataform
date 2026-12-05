@@ -10,9 +10,14 @@ test("revisão, aprovação por outra pessoa, encaminhamento e carteira restrita
   await expect(
     page.getByRole("heading", { name: "Contratos", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Carregar exemplo fictício" }).click();
+  await page
+    .getByRole("button", { name: "Carregar exemplos das suas carteiras" })
+    .click();
   await expect(
     page.getByRole("heading", { name: "DataPonte Tecnologia (fictícia)" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /TransLeste Logística \(fictícia\)/ }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Comparar e analisar" }).click();
   await expect(
@@ -33,6 +38,22 @@ test("revisão, aprovação por outra pessoa, encaminhamento e carteira restrita
     await item.getByRole("button", { name: "Registrar revisão" }).click();
     await expect(item.locator(".badge")).toHaveText("conferida");
   }
+  await page.getByRole("button", { name: "Trocar perfil" }).click();
+  await page.getByLabel("Perfil da demonstração").selectOption("joao.prado");
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await page
+    .getByRole("button", { name: /Devolvida para sua resposta/ })
+    .click();
+  await page
+    .getByLabel("Sua resposta")
+    .fill("Conferi os pontos indicados e atualizei as informações.");
+  await page
+    .getByRole("button", { name: "Responder à devolução" })
+    .click();
+  await page.getByRole("button", { name: "Trocar perfil" }).click();
+  await page.getByLabel("Perfil da demonstração").selectOption("ana.souza");
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await page.locator("#contracts button").first().click();
   await page
     .getByRole("button", { name: "Solicitar aprovação da versão 2" })
     .click();
@@ -70,6 +91,17 @@ test("revisão, aprovação por outra pessoa, encaminhamento e carteira restrita
   await expect(page.getByText("Nenhum contrato neste filtro.")).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "DataPonte Tecnologia (fictícia)" }),
+  ).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Carregar exemplos das suas carteiras" })
+    .click();
+  await expect(
+    page.getByRole("heading", {
+      name: "Faro Criativo Comunicação (fictícia)",
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "TransLeste Logística (fictícia)" }),
   ).toHaveCount(0);
   expect(errors).toEqual([]);
 });
