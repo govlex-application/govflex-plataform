@@ -396,3 +396,63 @@ test("auditoria do chat geral não vaza perguntas ou IDs de outra carteira", asy
     0,
   );
 });
+
+test("links do chat preservam a versão anterior consultada via ler_trecho_minuta", async () => {
+  const contratoAna = await carregarExemplo(repo, ana);
+  const state = await repo.ler(ana.organizacao);
+  const v1 = contratoAna.versoes.find((v) => v.numero === 1);
+  assert.ok(v1, "DataPonte deve ter versão 1");
+  assert.ok(contratoAna.versoes.length >= 2, "DataPonte deve ter 2+ versões");
+
+  let passo = 0;
+  const r = await conversarSobreContratos({
+    state,
+    user: ana,
+    contratoId: contratoAna.id,
+    mensagem: "O que dizia a versão 1 sobre incidentes?",
+    chamarModelo: async () => {
+      passo += 1;
+      if (passo === 1) {
+        return {
+          stopReason: "tool_use",
+          output: {
+            message: {
+              role: "assistant",
+              content: [
+                {
+                  toolUse: {
+                    toolUseId: "t-v1",
+                    name: "ler_trecho_minuta",
+                    input: {
+                      contratoId: contratoAna.id,
+                      versaoNumero: 1,
+                      termo: "incidente",
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        };
+      }
+      return {
+        stopReason: "end_turn",
+        output: {
+          message: {
+            role: "assistant",
+            content: [
+              {
+                text: "Na versão 1 do contrato DataPonte, o prazo de notificação de incidentes era de 24 horas.",
+              },
+            ],
+          },
+        },
+      };
+    },
+  });
+
+  assert.equal(r.modo, "bedrock");
+  assert.equal(r.contratosCitados.length, 1);
+  assert.equal(r.contratosCitados[0].versaoNumero, 1);
+  assert.equal(r.contratosCitados[0].versaoId, v1.id);
+});

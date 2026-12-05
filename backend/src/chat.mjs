@@ -681,6 +681,7 @@ function lerTrechoMinutaAutorizada({ escopo, contratoId, versaoNumero, termo }) 
   return {
     contratoId: c.id,
     contraparte: c.contraparte,
+    versaoId: versao.id,
     versao: versao.numero,
     nome: versao.nome,
     extracao: versao.extracao?.status || "indisponivel",
@@ -980,6 +981,7 @@ export async function conversarSobreContratos({
 
   const chamadas = [];
   const idsConsultados = new Set();
+  const versoesConsultadas = new Map();
 
   try {
     const converse = chamarModelo || (await clienteBedrock());
@@ -1099,6 +1101,14 @@ export async function conversarSobreContratos({
               continue;
             }
             idsConsultados.add(trecho.contratoId);
+            if (trecho.versaoId) {
+              if (!versoesConsultadas.has(trecho.contratoId)) {
+                versoesConsultadas.set(trecho.contratoId, new Map());
+              }
+              versoesConsultadas
+                .get(trecho.contratoId)
+                .set(trecho.versaoId, trecho.versao);
+            }
             chamadas.push({
               ferramenta: name,
               contratoId: trecho.contratoId,
@@ -1166,12 +1176,25 @@ export async function conversarSobreContratos({
         const palavras = palavrasRelevantes(c.contraparte);
         return palavras.some((p) => contemTermo(normResp, p));
       })
-      .map((c) => ({
-        id: c.id,
-        contraparte: c.contraparte,
-        versaoId: c.versoes.at(-1)?.id || null,
-        versaoNumero: c.versoes.at(-1)?.numero || null,
-      }));
+      .flatMap((c) => {
+        const lidas = versoesConsultadas.get(c.id);
+        if (lidas && lidas.size > 0) {
+          return [...lidas.entries()].map(([versaoId, versaoNumero]) => ({
+            id: c.id,
+            contraparte: c.contraparte,
+            versaoId,
+            versaoNumero,
+          }));
+        }
+        return [
+          {
+            id: c.id,
+            contraparte: c.contraparte,
+            versaoId: c.versoes.at(-1)?.id || null,
+            versaoNumero: c.versoes.at(-1)?.numero || null,
+          },
+        ];
+      });
 
     return {
       id: randomUUID(),
