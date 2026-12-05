@@ -2,6 +2,7 @@
 // Camada de contexto COGFRA e agente de consulta sobre o workspace real.
 // Permissões, vínculos e decisão final pertencem ao servidor; a IA só consulta e explica.
 import { randomUUID } from "node:crypto";
+import { perfis } from "./auth.mjs";
 import { comparar } from "./documentos.mjs";
 import { hash } from "./repositorio.mjs";
 
@@ -491,9 +492,15 @@ export function avaliarContratoWorkspace({
   }
 
   if (atual?.devolucao?.aberta) {
-    const detalhe = `Versão ${atual.numero} devolvida para resposta do solicitante antes de prosseguir.`;
+    const autorId = atual.devolucao.para || atual.autor;
+    const responsavel =
+      atual.autorNome ||
+      perfis.find((p) => p.id === autorId)?.nome ||
+      autorId ||
+      "quem enviou a versão";
+    const detalhe = `Versão ${atual.numero} devolvida a ${responsavel}. Aguarde a resposta ou uma nova versão antes de prosseguir.`;
     controles.push(
-      ctrl("O4", "O", "Devolução ao solicitante", "falhou", detalhe),
+      ctrl("O4", "O", "Devolução ao autor da versão", "falhou", detalhe),
     );
     lacunas.push(detalhe);
   }

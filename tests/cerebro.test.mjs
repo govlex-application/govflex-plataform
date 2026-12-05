@@ -483,3 +483,32 @@ test("consulta concorrente regrava auditoria após conflito de revisão", async 
     ),
   );
 });
+
+test("devolução aberta indica o autor da versão, não o solicitante", async () => {
+  const c = await carregarExemplo(repo, ana);
+  const contrato = (await op("listar")).contratos.find((x) => x.id === c.id);
+  await op("comparar", {
+    contratoId: c.id,
+    referenciaId: contrato.versoes[0].id,
+    candidataId: contrato.versoes[1].id,
+  });
+  const cmp = (await op("listar")).contratos
+    .find((x) => x.id === c.id)
+    .comparacoes.at(-1);
+  await op("revisar", {
+    contratoId: c.id,
+    comparacaoId: cmp.id,
+    alteracaoId: cmp.alteracoes[0].id,
+    decisao: "ajustar",
+    comentario: "Ajustar prazo de pagamento.",
+  });
+  const r = await op("consultar", {
+    contratoId: c.id,
+    pergunta: "O que falta para aprovar?",
+  });
+  const o4 = r.camada.controles.find((x) => x.id === "O4");
+  assert.equal(o4.resultado, "falhou");
+  assert.equal(o4.nome, "Devolução ao autor da versão");
+  assert.match(o4.detalhe, /João Prado/);
+  assert.doesNotMatch(o4.detalhe, /solicitante/i);
+});
