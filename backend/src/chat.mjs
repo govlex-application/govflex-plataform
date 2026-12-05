@@ -825,6 +825,23 @@ function respostaLocal({ escopo, state, user, mensagem, agora }) {
 
   if (/mud|alter|diferen/.test(normMsg)) {
     const linhas = alvo.map((c) => {
+      if (c.versoes.length < 2) {
+        return `- ${c.contraparte}: há apenas ${c.versoes.length} versão(ões) cadastrada(s); ainda não existem duas versões para comparar.`;
+      }
+      const atual = c.versoes.at(-1);
+      const politica = c.politicas.at(-1);
+      const compAtual =
+        atual && politica
+          ? c.comparacoes
+              .filter(
+                (x) =>
+                  x.candidataId === atual.id && x.politicaId === politica.id,
+              )
+              .at(-1) || null
+          : null;
+      if (!compAtual) {
+        return `- ${c.contraparte}: a versão ${atual.numero} ainda não foi comparada com a referência na orientação vigente. Execute a comparação para ver as alterações.`;
+      }
       const av = avaliarContratoWorkspace({
         state: { ...state, contratos: escopo },
         user,
@@ -832,7 +849,7 @@ function respostaLocal({ escopo, state, user, mensagem, agora }) {
         agora,
       });
       if (!av.mudancas.length) {
-        return `- ${c.contraparte}: nenhuma alteração pendente encontrada entre versões.`;
+        return `- ${c.contraparte}: nenhuma diferença textual registrada na comparação atual.`;
       }
       const resumoMud = av.mudancas
         .slice(0, 3)

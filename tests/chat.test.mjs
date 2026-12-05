@@ -541,3 +541,20 @@ test("busca em páginas longas recorta janela ao redor da cláusula encontrada",
   });
   assert.match(rSim.resposta, /multa rescisória de 15%/);
 });
+
+test("chat informa quando nova minuta ainda não foi comparada em vez de dizer que não há alterações", async () => {
+  await carregarExemplo(repo, ana);
+  const state = await repo.ler(ana.organizacao);
+  const dataPonte = state.contratos.find((c) => /DataPonte/.test(c.contraparte));
+  // Remove comparações para simular minuta anexada ainda sem comparação
+  dataPonte.comparacoes = [];
+
+  const r = await conversarSobreContratos({
+    state,
+    user: ana,
+    contratoId: dataPonte.id,
+    mensagem: "O que mudou entre as versões?",
+  });
+  assert.match(r.resposta, /ainda não foi comparada/i);
+  assert.doesNotMatch(r.resposta, /nenhuma alteração pendente|nenhuma diferença/i);
+});
