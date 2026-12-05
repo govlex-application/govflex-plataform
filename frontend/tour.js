@@ -32,6 +32,7 @@ export function createTour({ storageKey, steps }) {
   let open = false;
   let index = 0;
   let activeEl = null;
+  let activeStepId = null;
   let rafId = 0;
 
   const bubble = document.createElement("aside");
@@ -152,6 +153,7 @@ export function createTour({ storageKey, steps }) {
     const { step, el } = list[index];
     clearHighlight();
     activeEl = el;
+    activeStepId = step.id;
     activeEl.classList.add("tour-target");
 
     elStep.textContent = `Dica ${index + 1} de ${list.length}`;
@@ -189,9 +191,14 @@ export function createTour({ storageKey, steps }) {
         stop(false);
         return;
       }
-      if (index >= list.length) index = list.length - 1;
+      const kept = activeStepId
+        ? list.findIndex(({ step }) => step.id === activeStepId)
+        : -1;
+      if (kept !== -1) index = kept;
+      else if (index >= list.length) index = list.length - 1;
       const { step, el } = list[index];
-      if (el !== activeEl) {
+      const stepLabel = `Dica ${index + 1} de ${list.length}`;
+      if (el !== activeEl || elStep.textContent !== stepLabel) {
         render(false);
       } else {
         place(el, step.placement || "right");
@@ -218,6 +225,10 @@ export function createTour({ storageKey, steps }) {
 
   function next() {
     const list = available();
+    const kept = activeStepId
+      ? list.findIndex(({ step }) => step.id === activeStepId)
+      : -1;
+    if (kept !== -1) index = kept;
     if (index >= list.length - 1) {
       stop(true);
     } else {
@@ -227,6 +238,11 @@ export function createTour({ storageKey, steps }) {
   }
 
   function prev() {
+    const list = available();
+    const kept = activeStepId
+      ? list.findIndex(({ step }) => step.id === activeStepId)
+      : -1;
+    if (kept !== -1) index = kept;
     if (index > 0) {
       index -= 1;
       render(true);
@@ -249,6 +265,7 @@ export function createTour({ storageKey, steps }) {
   function stop(markSeen = false) {
     if (markSeen) writeSeen(storageKey);
     open = false;
+    activeStepId = null;
     clearHighlight();
     bubble.hidden = true;
     if (rafId) {
