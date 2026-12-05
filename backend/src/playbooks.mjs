@@ -330,12 +330,12 @@ export function extrairObrigacoes(texto = "") {
     {
       tipo: "rescisao",
       titulo: "Aviso prévio de rescisão",
-      rx: /(rescis[ãa]o|rescind(?:ir|a|ido|ida)?|resili[çc][ãa]o|resilir|den[úu]ncia)[^.;\n]{0,100}?(?:aviso pr[ée]vio|anteced[êe]ncia|notifica[çc][ãa]o)[^.;\n]{0,40}?(\d+\s*(?:\([^)]+\)\s*)?dias)/i,
+      rx: /(rescis[ãa]o|rescind(?:ir|a|ido|ida)?|resili[çc][ãa]o|resilir|den[úu]ncia)[^.;\n]{0,100}?(?:(?:aviso pr[ée]vio|anteced[êe]ncia|notifica[çc][ãa]o|comunica[çc][ãa]o)[^.;\n]{0,40}?(\d+\s*(?:\([^)]+\)\s*)?dias)|(\d+\s*(?:\([^)]+\)\s*)?dias)\s+de\s+anteced[êe]ncia)/i,
     },
     {
       tipo: "nao_renovacao",
       titulo: "Aviso prévio de não renovação",
-      rx: /(renova[çc][ãa]o|prorroga[çc][ãa]o)[^.;\n]{0,120}?(?:aviso pr[ée]vio|anteced[êe]ncia|notifica[çc][ãa]o)[^.;\n]{0,40}?(\d+\s*(?:\([^)]+\)\s*)?dias)|(aviso pr[ée]vio|anteced[êe]ncia)[^.;\n]{0,40}?(\d+\s*(?:\([^)]+\)\s*)?dias)[^.;\n]{0,60}?(?:renova[çc][ãa]o|prorroga[çc][ãa]o)/i,
+      rx: /(renova[çc][ãa]o|prorroga[çc][ãa]o)[^.;\n]{0,120}?(?:(?:aviso pr[ée]vio|anteced[êe]ncia|notifica[çc][ãa]o|comunica[çc][ãa]o)[^.;\n]{0,40}?(\d+\s*(?:\([^)]+\)\s*)?dias)|(\d+\s*(?:\([^)]+\)\s*)?dias)\s+de\s+anteced[êe]ncia)|(aviso pr[ée]vio|anteced[êe]ncia)[^.;\n]{0,40}?(\d+\s*(?:\([^)]+\)\s*)?dias)[^.;\n]{0,60}?(?:renova[çc][ãa]o|prorroga[çc][ãa]o)/i,
     },
     {
       tipo: "vigencia",
@@ -362,7 +362,7 @@ export function extrairObrigacoes(texto = "") {
         encontradas.push({
           tipo: regra.tipo,
           titulo: regra.titulo,
-          valorDetectado: (m[2] || m[4] || "").trim(),
+          valorDetectado: (m[2] || m[3] || m[5] || "").trim(),
           trecho: linha.slice(0, 220),
         });
         break;

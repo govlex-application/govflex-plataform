@@ -1475,6 +1475,13 @@ test("trilha jurídica volta a pendente ao trocar orientação e Agências/Logí
     obsAtraso.find((o) => o.tipo === "rescisao"),
     undefined,
   );
+  const obsAntecedencia = extrairObrigacoes(
+    "A rescisão imotivada exige comunicação escrita com 30 dias de antecedência.",
+  );
+  assert.match(
+    obsAntecedencia.find((o) => o.tipo === "rescisao")?.valorDetectado || "",
+    /^30\b/,
+  );
 
   const trilhas = calcularTrilhasAprovacao({
     carteira: "Fornecedores TI",
