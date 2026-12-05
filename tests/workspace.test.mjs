@@ -1192,3 +1192,305 @@ test("responder não revela contrato fora da carteira", async () => {
   assert.equal(foraDaCarteira.status, 404);
   assert.equal(foraDaCarteira.message, inexistente.message);
 });
+
+test("playbook por carteira, geração de minuta, obrigações, redline e ciência de área", async () => {
+  let c = await create();
+  await assert.rejects(
+    op("aplicar_playbook", { contratoId: c.id }, joao),
+    { status: 403 },
+  );
+  c = await op("aplicar_playbook", { contratoId: c.id });
+  assert.equal(c.politicas.at(-1).playbookId, "PB-TI-2026");
+
+  c = await op("gerar_minuta", { contratoId: c.id }, joao);
+  assert.equal(c.versoes.length, 1);
+  assert.equal(c.versoes[0].origemModelo, "PB-TI-2026");
+  assert.ok(c.obrigacoes.some((o) => o.tipo === "pagamento"));
+  assert.ok(c.obrigacoes.some((o) => o.tipo === "incidentes"));
+  const buscaLgpd = await op("buscar", { termo: "LGPD" });
+  assert.ok(buscaLgpd.resultados.some((r) => r.contratoId === c.id));
+
+  await assert.rejects(
+    op("gerar_minuta", { contratoId: c.id }, joao),
+    { status: 409 },
+  );
+
+  const docGerado = await op("documento", {
+    contratoId: c.id,
+    versaoId: c.versoes[0].id,
+  });
+  const textoAlterado = Buffer.from(docGerado.base64, "base64")
+    .toString("utf8")
+    .replace("24 (vinte e quatro) horas", "72 (setenta e duas) horas")
+    .replace("12 (doze) meses", "3 (três) meses");
+  c = await op("anexar", { contratoId: c.id, ...base(textoAlterado) }, joao);
+  c = await op("comparar", {
+    contratoId: c.id,
+    referenciaId: c.versoes[0].id,
+    candidataId: c.versoes[1].id,
+  });
+  const alt = c.comparacoes
+    .at(-1)
+    .alteracoes.find((a) => a.enquadramento?.clausulaId === "PB-TI-LGPD");
+  assert.ok(alt);
+  assert.ok(alt.redline.some((t) => t.tipo === "removido"));
+  assert.ok(alt.redline.some((t) => t.tipo === "incluido"));
+  assert.equal(alt.enquadramento.risco, "alto");
+  assert.ok(alt.enquadramento.alternativa);
+  assert.ok(
+    c.trilhasAprovacao.some(
+      (t) => t.area === "Segurança da Informação / DPO" && t.status === "pendente",
+    ),
+  );
+
+  c = await op("parecer_area", {
+    contratoId: c.id,
+    area: "Segurança da Informação / DPO",
+    decisao: "ciente",
+    observacao: "Ciente; exigir retorno para prazo de 24 horas.",
+  });
+  assert.ok(
+    c.trilhasAprovacao.some(
+      (t) => t.area === "Segurança da Informação / DPO" && t.status === "ciente",
+    ),
+  );
+});
+
+test("DOCX detecta alterações controladas, tabelas e comentários", async () => {
+  const zip = new JSZip();
+  zip.file(
+    "word/document.xml",
+    `<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Cláusula 1. O fornecedor prestará os serviços conforme contrato.</w:t></w:r><w:ins w:id="1"><w:r><w:t> Prazo de 30 dias.</w:t></w:r></w:ins><w:del w:id="2"><w:r><w:delText> Prazo de 60 dias.</w:delText></w:r></w:del></w:p><w:tbl><w:tr><w:tc><w:p><w:r><w:t>Item</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>`,
+  );
+  zip.file(
+    "word/comments.xml",
+    `<?xml version="1.0" encoding="UTF-8"?><w:comments xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:comment w:id="0"><w:p><w:r><w:t>Conferir prazo.</w:t></w:r></w:p></w:comment></w:comments>`,
+  );
+  const buf = await zip.generateAsync({ type: "nodebuffer" });
+  const r = await extrair({
+    nome: "minuta-revisada.docx",
+    base64: buf.toString("base64"),
+  });
+  assert.equal(r.extracao.docxDetalhes.insercoesControladas, 1);
+  assert.equal(r.extracao.docxDetalhes.exclusoesControladas, 1);
+  assert.equal(r.extracao.docxDetalhes.tabelas, 1);
+  assert.equal(r.extracao.docxDetalhes.comentarios, 1);
+  assert.ok(r.extracao.avisos.some((a) => a.includes("Detectados no DOCX")));
+});
+
+test("analisar processa mais de 25 alterações em lotes consolidados", async () => {
+  const alteracoes = Array.from({ length: 30 }, (_, i) => ({
+    id: `D${i + 1}`,
+    tipo: "alteracao",
+    antes: { texto: `Cláusula ${i + 1}: prazo de 30 dias.`, local: `Bloco ${i + 1}` },
+    depois: { texto: `Cláusula ${i + 1}: prazo de 60 dias.`, local: `Bloco ${i + 1}` },
+  }));
+  let chamadas = 0;
+  const r = await analisar({
+    contrato: { id: "c-lotes" },
+    comparacao: { id: "comp-lotes", alteracoes },
+    politica: null,
+    chamarModelo: async (input) => {
+      chamadas += 1;
+      const ctx = JSON.parse(input.messages[0].content[0].text);
+      const ids = [...new Set(ctx.fontes.map((f) => f.alteracaoId).filter(Boolean))];
+      return {
+        usage: { inputTokens: 100, outputTokens: 50, totalTokens: 150 },
+        output: {
+          message: {
+            content: [
+              {
+                text: JSON.stringify({
+                  achados: ids.map((id) => {
+                    const fonte = ctx.fontes.find((f) => f.id === `${id}-depois`);
+                    return {
+                      alteracaoId: id,
+                      explicacao: "Prazo alterado para 60 dias.",
+                      proposta: "Conferir prazo com a área financeira.",
+                      citacoes: [{ fonteId: fonte.id, trecho: fonte.texto }],
+                    };
+                  }),
+                }),
+              },
+            ],
+          },
+        },
+      };
+    },
+  });
+  assert.equal(chamadas, 2);
+  assert.equal(r.lotes, 2);
+  assert.equal(r.status, "aguardando_conferencia");
+  assert.equal(r.achados.length, 30);
+});
+
+test("extrairObrigacoes distingue não renovação (mesmo com duração em dias) de rescindir e POST /api/buscar cobre minuta longa sem inflar listagem", async () => {
+  const c = await create();
+  const enchimento = "Cláusula complementar de operação padrão. ".repeat(220);
+  const minuta = [
+    "## Cláusula 1 - Identificação",
+    "Marcador inicial INICIOFAROLQA para busca full-text.",
+    "## Cláusula 2 - Valor e Vigência",
+    "Vigência de 12 (doze) meses, com renovação automática por 365 dias salvo aviso prévio de 90 (noventa) dias antes do término.",
+    "## Cláusula 3 - Rescisão",
+    "Qualquer das partes poderá rescindir este contrato sem multa mediante aviso prévio escrito de 30 (trinta) dias.",
+    enchimento,
+    "## Cláusula Final - Encerramento",
+    "Marcador final FINALFAROLQA preservado na busca do servidor.",
+  ].join("\n\n");
+  assert.ok(minuta.length > 9000);
+  const atualizado = await op("anexar", {
+    contratoId: c.id,
+    nome: "minuta-longa.md",
+    base64: Buffer.from(minuta, "utf8").toString("base64"),
+  });
+  assert.equal(atualizado.indiceTexto, undefined);
+  const rescisao = atualizado.obrigacoes.find((o) => o.tipo === "rescisao");
+  const naoRenovacao = atualizado.obrigacoes.find(
+    (o) => o.tipo === "nao_renovacao",
+  );
+  assert.ok(rescisao);
+  assert.match(rescisao.valorDetectado, /^30\b/);
+  assert.ok(naoRenovacao);
+  assert.match(naoRenovacao.valorDetectado, /^90\b/);
+  const buscaInicio = await op("buscar", { termo: "INICIOFAROLQA" });
+  const buscaFim = await op("buscar", { termo: "FINALFAROLQA" });
+  assert.ok(buscaInicio.resultados.some((r) => r.contratoId === c.id));
+  assert.ok(buscaFim.resultados.some((r) => r.contratoId === c.id));
+  const buscaCarla = await operar({
+    repo,
+    user: carla,
+    acao: "buscar",
+    body: { termo: "FINALFAROLQA" },
+  });
+  assert.equal(buscaCarla.resultados.length, 0);
+});
+
+test("parecer_area bloqueia solicitante e impede outro revisor de sobrescrever ressalva", async () => {
+  const c = await create();
+  await op("gerar_minuta", { contratoId: c.id });
+  await assert.rejects(
+    () =>
+      op(
+        "parecer_area",
+        {
+          contratoId: c.id,
+          area: "Segurança / DPO",
+          decisao: "ciente",
+          observacao: "Tentativa por solicitante.",
+        },
+        joao,
+      ),
+    (e) => e.status === 403,
+  );
+  await op("parecer_area", {
+    contratoId: c.id,
+    area: "Segurança / DPO",
+    decisao: "ressalva",
+    observacao: "Exigir 24 horas para incidente.",
+  });
+  const bruno = perfis.find((p) => p.id === "bruno.lima");
+  await assert.rejects(
+    () =>
+      op(
+        "parecer_area",
+        {
+          contratoId: c.id,
+          area: "Segurança / DPO",
+          decisao: "ciente",
+          observacao: "Tentativa de sobrescrever ressalva.",
+        },
+        bruno,
+      ),
+    (e) => e.status === 403,
+  );
+  const atualizado = await op(
+    "parecer_area",
+    {
+      contratoId: c.id,
+      area: "Segurança / DPO",
+      decisao: "ciente",
+      observacao: "Aprovadora registrou ciência após ajuste.",
+    },
+    marina,
+  );
+  const dpo = atualizado.pareceresArea.find(
+    (p) => p.area === "Segurança / DPO",
+  );
+  assert.equal(dpo.decisao, "ciente");
+});
+
+test("trilha jurídica volta a pendente ao trocar orientação e Agências/Logística classificam corretamente", async () => {
+  const { classificarAlteracao, calcularTrilhasAprovacao, extrairObrigacoes } =
+    await import("../backend/src/playbooks.mjs");
+  const clsPag = classificarAlteracao(
+    {
+      tipo: "alteracao",
+      antes: {
+        texto:
+          "O pagamento das parcelas ocorrerá em 30 dias após aprovação do plano de mídia.",
+      },
+      depois: {
+        texto:
+          "O pagamento das parcelas ocorrerá em 10 dias após aprovação do plano de mídia.",
+      },
+    },
+    "Agências",
+  );
+  assert.equal(clsPag.clausulaId, "PB-AG-PAG");
+  assert.equal(clsPag.areaAdicional, "Finanças");
+
+  const clsCron = classificarAlteracao(
+    {
+      tipo: "alteracao",
+      antes: { texto: "O cronograma de entrega dos materiais será de 10 dias." },
+      depois: { texto: "O cronograma de entrega dos materiais será de 20 dias." },
+    },
+    "Agências",
+  );
+  assert.equal(clsCron.clausulaId, "PB-AG-APROV");
+  assert.equal(clsCron.areaAdicional, "Marketing");
+
+  const clsSeg = classificarAlteracao(
+    {
+      tipo: "alteracao",
+      antes: { texto: "O seguro cobre a coleta e o transporte da carga." },
+      depois: { texto: "O seguro cobre a entrega da carga." },
+      redline: [
+        { tipo: "igual", texto: "O seguro cobre a " },
+        { tipo: "removido", texto: "coleta e o transporte" },
+        { tipo: "incluido", texto: "entrega" },
+        { tipo: "igual", texto: " da carga." },
+      ],
+    },
+    "Logística",
+  );
+  assert.equal(clsSeg.clausulaId, "PB-LOG-AVARIA");
+  assert.equal(clsSeg.areaAdicional, "Operações / Seguros");
+
+  const obsAtraso = extrairObrigacoes(
+    "A Contratante poderá rescindir o contrato por atraso superior a 15 dias.",
+  );
+  assert.equal(
+    obsAtraso.find((o) => o.tipo === "rescisao"),
+    undefined,
+  );
+  const obsAntecedencia = extrairObrigacoes(
+    "A rescisão imotivada exige comunicação escrita com 30 dias de antecedência.",
+  );
+  assert.match(
+    obsAntecedencia.find((o) => o.tipo === "rescisao")?.valorDetectado || "",
+    /^30\b/,
+  );
+
+  const trilhas = calcularTrilhasAprovacao({
+    carteira: "Fornecedores TI",
+    valor: 100000,
+    versoes: [{ id: "v1", hash: "h1" }],
+    politicas: [{ id: "p1" }, { id: "p2" }],
+    aprovacoes: [{ versaoId: "v1", hash: "h1", politicaId: "p1" }],
+    pareceresArea: [],
+  });
+  assert.equal(trilhas[0].area, "Jurídico");
+  assert.equal(trilhas[0].status, "pendente");
+});

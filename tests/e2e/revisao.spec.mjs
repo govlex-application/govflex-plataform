@@ -245,6 +245,84 @@ test("dicas guiadas em balão no primeiro contato e reabertura", async ({
   ).toBe(true);
 });
 
+test("recursos CLM na demo: playbook, geração de minuta, busca por cláusula, redline e ciência de área", async ({
+  page,
+}) => {
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/workspace.html");
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await page.locator(".tour-bubble").getByRole("button", { name: "Pular" }).click();
+
+  await page.getByRole("button", { name: "Novo", exact: true }).click();
+  await page.getByLabel("Objeto", { exact: true }).fill("Serviços de nuvem CLM");
+  await page.getByLabel("Contraparte", { exact: true }).fill("Nuvem Exemplo SA");
+  await page.getByLabel("Valor total em reais").fill("800000");
+  await page.getByRole("button", { name: "Cadastrar contrato" }).click();
+
+  await page
+    .getByRole("button", { name: "Gerar minuta pelo modelo da carteira" })
+    .click();
+  await expect(page.getByText(/Modelo PB-TI-2026/)).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Obrigações e prazos detectados" }),
+  ).toBeVisible();
+
+  await page
+    .getByRole("button", { name: /Aplicar playbook da carteira/ })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: /Playbook de Fornecedores de TI/ }),
+  ).toBeVisible();
+
+  await page.getByLabel("Buscar").fill("LGPD");
+  await expect(page.locator(".search-hit").first()).toBeVisible();
+  await page.getByLabel("Buscar").fill("");
+
+  const dataPonteBtn = page
+    .locator("#contracts button")
+    .filter({ hasText: "DataPonte Tecnologia (fictícia)" });
+  if ((await dataPonteBtn.count()) === 0) {
+    await page
+      .getByRole("button", { name: "Carregar exemplos das suas carteiras" })
+      .click();
+  } else {
+    await dataPonteBtn.first().click();
+  }
+  await expect(
+    page.getByRole("heading", { name: "DataPonte Tecnologia (fictícia)" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Comparar e analisar" }).click();
+  await expect(page.locator(".redline del").first()).toBeVisible();
+  await expect(page.locator(".redline ins").first()).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Usar redação alternativa" }).first(),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Usar redação alternativa" })
+    .first()
+    .click();
+
+  await page.getByText(/Registrar ciência de/).first().click();
+  await page
+    .getByLabel("Observação da área")
+    .first()
+    .fill("Ciente do risco de responsabilidade; manter limite de 12 meses.");
+  await page
+    .getByRole("button", { name: "Salvar ciência da área" })
+    .first()
+    .click();
+  await expect(page.getByText("Ciência registrada").first()).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  expect(errors).toEqual([]);
+});
+
 test("chat de IA responde sobre contratos autorizados e bloqueia contratos sem acesso", async ({
   page,
 }) => {
