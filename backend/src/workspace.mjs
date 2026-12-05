@@ -337,23 +337,41 @@ export async function operar({ repo, user, acao, body, chamarModelo }) {
       pergunta: perguntaRaw,
       chamarModelo,
     });
-    registrar(state, user, c, "consulta_cerebro", {
+    const detalheEvento = {
       consultaId: resultado.id,
       pergunta: perguntaRaw,
       decisao: resultado.decisaoCamada,
       recomendacao: resultado.recomendacaoFinal,
       modo: resultado.modo,
       evidencias: resultado.resposta.evidencias_usadas,
-    });
-    if (
-      Buffer.byteLength(JSON.stringify(state)) <= 40 * 1024 * 1024 &&
-      state.eventos.length <= 10000
-    ) {
+    };
+    let salvo = false;
+    for (let tentativa = 0; tentativa < 3; tentativa += 1) {
+      const atualState = tentativa === 0 ? state : await repo.ler(user.organizacao);
+      const contratoAtual = acessar(atualState, user, c.id);
+      registrar(atualState, user, contratoAtual, "consulta_cerebro", detalheEvento);
+      if (
+        Buffer.byteLength(JSON.stringify(atualState)) > 40 * 1024 * 1024 ||
+        atualState.eventos.length > 10000
+      ) {
+        throw erro(
+          413,
+          "Limite de armazenamento do piloto. Exporte os dados antes de ampliar o uso.",
+        );
+      }
       try {
-        await gravar(repo, state, user);
+        await gravar(repo, atualState, user);
+        salvo = true;
+        break;
       } catch (e) {
         if (e.status !== 409) throw e;
       }
+    }
+    if (!salvo) {
+      throw erro(
+        409,
+        "Outra pessoa alterou os dados durante a consulta. Tente novamente.",
+      );
     }
     return resultado;
   }
