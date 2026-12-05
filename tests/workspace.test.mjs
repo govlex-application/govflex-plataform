@@ -1317,3 +1317,35 @@ test("analisar processa mais de 25 alterações em lotes consolidados", async ()
   assert.equal(r.status, "aguardando_conferencia");
   assert.equal(r.achados.length, 30);
 });
+
+test("extrairObrigacoes distingue aviso prévio de não renovação de rescisão e indiceTexto cobre minuta longa", async () => {
+  const c = await create();
+  const enchimento = "Cláusula complementar de operação padrão. ".repeat(220);
+  const minuta = [
+    "## Cláusula 1 - Identificação",
+    "Marcador inicial INICIOFAROLQA para busca full-text.",
+    "## Cláusula 2 - Valor e Vigência",
+    "Vigência de 12 (doze) meses, com renovação automática salvo aviso prévio de 90 (noventa) dias antes do término.",
+    "## Cláusula 3 - Rescisão",
+    "Rescisão imotivada mediante aviso prévio de 30 (trinta) dias, sem multa.",
+    enchimento,
+    "## Cláusula Final - Encerramento",
+    "Marcador final FINALFAROLQA preservado no índice de busca.",
+  ].join("\n\n");
+  assert.ok(minuta.length > 9000);
+  const atualizado = await op("anexar", {
+    contratoId: c.id,
+    nome: "minuta-longa.md",
+    base64: Buffer.from(minuta, "utf8").toString("base64"),
+  });
+  const rescisao = atualizado.obrigacoes.find((o) => o.tipo === "rescisao");
+  const naoRenovacao = atualizado.obrigacoes.find(
+    (o) => o.tipo === "nao_renovacao",
+  );
+  assert.ok(rescisao);
+  assert.match(rescisao.valorDetectado, /^30\b/);
+  assert.ok(naoRenovacao);
+  assert.match(naoRenovacao.valorDetectado, /^90\b/);
+  assert.ok(atualizado.indiceTexto.includes("INICIOFAROLQA"));
+  assert.ok(atualizado.indiceTexto.includes("FINALFAROLQA"));
+});

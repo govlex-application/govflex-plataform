@@ -323,7 +323,12 @@ export function extrairObrigacoes(texto = "") {
     {
       tipo: "rescisao",
       titulo: "Aviso prévio de rescisão",
-      rx: /(rescis[ãa]o|aviso pr[ée]vio|den[úu]ncia)[^.\n]{0,90}?(\d+\s*(?:\([^)]+\)\s*)?dias)/i,
+      rx: /(rescis[ãa]o|resili[çc][ãa]o|resilir|den[úu]ncia)[^.;\n]{0,90}?(\d+\s*(?:\([^)]+\)\s*)?dias)/i,
+    },
+    {
+      tipo: "nao_renovacao",
+      titulo: "Aviso prévio de não renovação",
+      rx: /(renova[çc][ãa]o|prorroga[çc][ãa]o)[^.;\n]{0,90}?(\d+\s*(?:\([^)]+\)\s*)?dias)/i,
     },
     {
       tipo: "vigencia",
