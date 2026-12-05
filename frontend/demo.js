@@ -22,7 +22,8 @@ let ultima = null;
 let atos = [];
 let mostrarTodos = false;
 
-const perfilId = () => $('perfil').value;
+let perfilEscolhido = null;
+const perfilId = () => perfilEscolhido;
 const perfilAtual = () => perfis.find((p) => p.id === perfilId());
 const mostrar = (id, sim) => $(id).classList.toggle('oculto', !sim);
 
@@ -42,11 +43,9 @@ async function entrar(perfil) {
 
 async function carregarCabecalho() {
   const e = await api('/api/estado');
-  if (!perfis.length) {
-    perfis = e.perfis;
-    $('perfil').innerHTML = perfis.map((p) => `<option value="${esc(p.id)}">${esc(p.nome)} — ${esc(p.area)}</option>`).join('');
-    return carregarCabecalho();
-  }
+  perfis = e.perfis;
+  const p = perfilAtual();
+  $('quemNome').textContent = p ? `${p.nome} · ${p.area}` : '';
   const c = e.contrato;
   $('cartaoContrato').innerHTML = c
     ? `<h2>${esc(c.id)} — ${esc(c.objeto)}</h2>
@@ -234,13 +233,34 @@ $('formPergunta').addEventListener('submit', (e) => {
   if (texto) conferir(null, texto);
 });
 // trocar de perfil limpa o resultado: nada do perfil anterior fica na tela
-$('perfil').addEventListener('change', async () => {
-  await entrar(perfilId());
+function limpar() {
   ultima = null;
-  mostrar('resultado', false);
-  mostrar('falha', false);
   mostrarTodos = false;
-  await Promise.all([carregarCabecalho(), carregarAtos()]);
-});
+  atos = [];
+  ['resultado', 'falha', 'espera', 'falhaEntrada'].forEach((id) => mostrar(id, false));
+  $('cartaoContrato').innerHTML = '';
+  $('atos').innerHTML = '';
+}
 
-entrar('ana.souza').then(carregarCabecalho).then(carregarAtos).catch(() => mostrar('falha', true));
+async function entrarComo(id) {
+  limpar();
+  try {
+    await entrar(id);
+    perfilEscolhido = id;
+    await Promise.all([carregarCabecalho(), carregarAtos()]);
+    document.body.classList.remove('sem-perfil');
+    mostrar('quemAtivo', true);
+    window.scrollTo(0, 0);
+  } catch {
+    mostrar('falhaEntrada', true);
+  }
+}
+
+$('entrada').addEventListener('click', (e) => { const b = e.target.closest('[data-perfil]'); if (b) entrarComo(b.dataset.perfil); });
+$('trocar').addEventListener('click', () => {
+  limpar();
+  perfilEscolhido = null;
+  mostrar('quemAtivo', false);
+  document.body.classList.add('sem-perfil');
+  window.scrollTo(0, 0);
+});

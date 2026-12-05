@@ -5,7 +5,7 @@ test("revisão, aprovação por outra pessoa, encaminhamento e carteira restrita
 }) => {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto("/");
+  await page.goto("/workspace.html");
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Contratos", exact: true }),
@@ -75,7 +75,7 @@ test("revisão, aprovação por outra pessoa, encaminhamento e carteira restrita
 });
 
 test("cadastro e upload de arquivo pela interface", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/workspace.html");
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
   await page.getByRole("button", { name: "Novo", exact: true }).click();
   await page.getByLabel("Objeto", { exact: true }).fill("Serviços de dados");

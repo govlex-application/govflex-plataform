@@ -22,7 +22,7 @@ npm ci
 IA_SIMULADA=true npm run dev
 ```
 
-Abra http://localhost:5173. O servidor local habilita o modo demo por padrão. Escolha Ana Souza para revisar e Marina Castro para aprovar. Carla Mendes pertence a outra carteira e não vê os contratos de TI. Use "Carregar exemplo fictício" para abrir duas minutas da DataPonte.
+Abra http://localhost:5173 para a página inicial, /demo.html para a conferência de envio e /workspace.html para a revisão de contratos. O servidor local habilita o modo demo por padrão. Escolha Ana Souza para revisar e Marina Castro para aprovar. Carla Mendes pertence a outra carteira e não vê os contratos de TI. Use "Carregar exemplo fictício" para abrir duas minutas da DataPonte.
 
 A demo usa perfis e aprovações simulados. Com IA_SIMULADA=true, a interface identifica a análise simulada. Os dados locais ficam em .data/ e sobrevivem ao reinício. Não coloque documentos de clientes nesse modo.
 
@@ -144,6 +144,8 @@ Os testes cobrem comparação, DOCX, extração insuficiente, segregação, revo
 - backend/src/repositorio.mjs: disco, memória de testes e S3 com concorrência otimista.
 - backend/src/handler.mjs: autenticação e rotas da API.
 - frontend/: carteira, documentos, comparação e decisões.
+- frontend/index.html: página inicial, com o problema, o funcionamento e o QR code da demonstração.
+- frontend/workspace.html: revisão de contratos (antes na página inicial).
 - frontend/demo.html e backend/src/demo.mjs: conferência de envio para assinatura (demonstração), restrita ao modo demo. As regras ficam em backend/src/camada.mjs.
 - frontend/consulta.html: tela de consulta em modo simulado, ainda sem ligação com a API.
 - ROADMAP.md: entregas, próximos passos e requisitos para uso real.

@@ -1,0 +1,99 @@
+/* R² Solutions Group – Tech & Consulting */
+/* Página inicial e entrada da demonstração. Parte do estilo.css e repete as peças da tela de consulta. */
+.botao {
+  display:inline-flex; align-items:center; justify-content:center; min-height:48px; padding:10px 24px; border-radius:14px;
+  font-weight:700; text-decoration:none; background:var(--marinho); color:#fff; box-shadow:0 8px 20px rgba(15,37,61,.25);
+}
+.botao:hover { background:#163655; }
+.botao.claro { background:#fff; color:var(--marinho); box-shadow:none; }
+.botao.claro:hover { background:#E2E8F0; }
+.etiqueta-c { display:inline-block; font-size:.78rem; font-weight:600; padding:3px 12px; border-radius:999px; background:rgba(255,255,255,.4); border:1px solid rgba(255,255,255,.75); box-shadow:inset 0 1px 0 rgba(255,255,255,.8); text-align:center; }
+.etiqueta-c.escura { background:var(--marinho); color:#fff; border-color:var(--marinho); }
+
+.menu { display:flex; align-items:center; gap:20px; }
+.menu a:not(.botao) { display:none; color:var(--marinho); font-weight:600; text-decoration:none; }
+.menu a:not(.botao):hover { text-decoration:underline; }
+.menu .botao { min-height:44px; padding:8px 16px; font-size:.92rem; }
+
+.inicio main { max-width:1120px; gap:44px; }
+.inicio section { scroll-margin-top:16px; }
+.inicio h2 { font-size:clamp(1.5rem, 5vw, 2.1rem); margin-bottom:8px; }
+.chamada { max-width:60ch; color:var(--suave); font-size:1.05rem; margin-bottom:16px; }
+
+.heroi { border-radius:var(--raio); padding:24px 20px; display:flex; gap:24px; align-items:center; }
+.heroi-texto { flex:1 1 0; min-width:0; }
+.heroi h1 { max-width:16ch; }
+.acoes { display:flex; flex-wrap:wrap; gap:10px; margin:20px 0 14px; }
+
+/* Ilustração Fontes, Contexto e IA, igual à da tela de consulta */
+.camadas { display:none; flex:0 0 auto; width:clamp(240px, 26vw, 340px); align-items:center; gap:8px; margin:0; }
+.camadas svg { width:72%; height:auto; overflow:visible; }
+.placa path { stroke:rgba(255,255,255,.85); stroke-width:1.2; stroke-linejoin:round; }
+.placa .reflexo { fill:none; stroke:rgba(255,255,255,.9); stroke-width:1.6; stroke-linecap:round; }
+.p1 .topo-placa { fill:url(#gTopo1); } .p1 .lado-e { fill:rgba(255,255,255,.5); } .p1 .lado-d { fill:rgba(226,236,247,.35); }
+.p2 .topo-placa { fill:url(#gTopo2); } .p2 .lado-e { fill:rgba(147,197,253,.6); } .p2 .lado-d { fill:rgba(96,165,250,.38); }
+.p3 .topo-placa { fill:url(#gTopo3); } .p3 .lado-e { fill:rgba(40,89,129,.85); } .p3 .lado-d { fill:rgba(15,37,61,.7); }
+.p3 path { stroke:rgba(255,255,255,.55); }
+.camadas figcaption { display:flex; flex-direction:column; gap:26px; }
+
+.trio { display:grid; gap:12px; }
+.trio li { border-radius:var(--raio); padding:20px; display:grid; gap:8px; align-content:start; }
+.trio b { font-family:var(--titulo); font-size:1.2rem; line-height:1.2; }
+.trio p { color:var(--suave); }
+.trio .etiqueta-c { justify-self:start; }
+.perfis-resumo span { color:var(--acento); font-weight:700; font-size:.88rem; margin-top:-6px; }
+
+/* Convite marinho: o mesmo tratamento do card de resposta */
+.convite {
+  border-radius:var(--raio); padding:24px 20px; color:#fff; display:flex; gap:32px; align-items:center; justify-content:space-between;
+  background:radial-gradient(55% 45% at 100% 0%, rgba(96,165,250,.38), transparent 70%), linear-gradient(160deg, #15324F, var(--marinho) 55%, #0B1B2E);
+  border:1px solid rgba(255,255,255,.1); box-shadow:0 22px 50px rgba(15,37,61,.35), inset 0 1px 0 rgba(255,255,255,.14);
+}
+.roteiro-inicio { display:grid; gap:10px; margin:10px 0 20px; max-width:56ch; color:#E2E8F0; }
+.roteiro-inicio b { color:#fff; }
+.qr-inicio { display:none; }
+
+/* Entrada da demonstração: um cartão por perfil. Antes da escolha, só ela aparece. */
+.sem-perfil main > :not(.entrada), .sem-perfil .faixa { display:none; }
+body:not(.sem-perfil) .entrada { display:none; }
+.entrada { display:grid; gap:18px; }
+.entrada h1 { max-width:20ch; }
+.cartoes-perfil { display:grid; gap:12px; }
+.cartao-perfil {
+  display:grid; gap:10px; align-content:start; text-align:left; width:100%; padding:20px; border-radius:var(--raio);
+  font:inherit; color:var(--tinta); cursor:pointer;
+  background:var(--vidro); border:1px solid var(--vidro-borda); box-shadow:var(--vidro-sombra);
+  -webkit-backdrop-filter:blur(20px) saturate(145%); backdrop-filter:blur(20px) saturate(145%);
+}
+.cartao-perfil:hover { background:rgba(255,255,255,.55); }
+.cartao-perfil .nome { font-family:var(--titulo); font-weight:700; font-size:1.35rem; line-height:1.15; }
+.cartao-perfil .area { color:var(--acento); font-weight:700; font-size:.9rem; margin-top:-8px; }
+.permissoes { display:grid; gap:6px; font-weight:400; }
+.permissoes li { display:grid; grid-template-columns:20px 1fr; gap:8px; align-items:start; font-size:.95rem; }
+.permissoes svg { width:20px; height:20px; margin-top:2px; fill:none; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; }
+.permissoes .sim svg { stroke:var(--verde); }
+.permissoes .nao svg { stroke:var(--vinho); }
+.permissoes .nao { color:var(--suave); }
+.cartao-perfil .entrar { justify-self:start; margin-top:4px; padding:8px 18px; border-radius:999px; background:var(--marinho); color:#fff; font-weight:700; font-size:.92rem; }
+
+.quem-ativo { display:flex; align-items:center; gap:10px; min-width:0; }
+.quem-ativo span { display:grid; min-width:0; text-align:right; }
+.quem-ativo small { font-size:.72rem; color:var(--suave); line-height:1.2; }
+.quem-ativo b { font-size:.95rem; line-height:1.25; overflow-wrap:anywhere; }
+.quem-ativo button { min-height:44px; padding:6px 14px; font-size:.88rem; border-radius:999px; background:rgba(255,255,255,.6); color:var(--marinho); border:1px solid var(--vidro-borda); box-shadow:none; white-space:nowrap; }
+.quem-ativo button:hover { background:#fff; }
+
+@media (min-width:760px) {
+  .menu a:not(.botao) { display:inline; }
+  .heroi { padding:40px; }
+  .trio, .cartoes-perfil { grid-template-columns:repeat(3, 1fr); gap:16px; }
+  .convite { padding:40px; }
+}
+@media (min-width:900px) {
+  .camadas { display:flex; }
+}
+@media (min-width:900px) and (hover:hover) {
+  .qr-inicio { display:block; flex:none; width:196px; padding:16px; border-radius:var(--raio-p); background:#fff; color:var(--suave); font-size:.82rem; }
+  .qr-inicio img { display:block; margin-bottom:8px; }
+}
+.cartoes-perfil li { display:grid; }

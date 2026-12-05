@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#171a2b" />
+    <title>GovFlex | Revisão de contratos</title>
+    <link rel="stylesheet" href="workspace.css" />
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="workspace.html">GovFlex<span>Revisão de contratos</span></a>
+      <div id="identity"></div>
+    </header>
+    <div id="notice" class="notice" hidden></div>
+    <div
+      id="feedback"
+      class="feedback"
+      role="status"
+      aria-live="polite"
+      hidden
+    ></div>
+    <section id="login" class="login" hidden>
+      <h1>Entre na sua carteira</h1>
+      <p id="loginText"></p>
+      <form id="sessionForm">
+        <label>Perfil da demonstração<select id="profile"></select></label
+        ><button>Entrar</button>
+      </form>
+      <form id="corporateForm" hidden>
+        <label
+          >Token de acesso corporativo<input
+            id="accessToken"
+            type="password"
+            autocomplete="off"
+            required
+        /></label>
+        <p>
+          Use o token emitido pelo provedor da organização. O navegador mantém o
+          token apenas nesta sessão da página.
+        </p>
+        <button>Entrar</button>
+      </form>
+    </section>
+    <div id="workspace" class="workspace" hidden>
+      <aside class="sidebar">
+        <div class="row">
+          <h2>Contratos</h2>
+          <button id="newContract" class="secondary">Novo</button>
+        </div>
+        <label
+          >Buscar<input
+            id="search"
+            type="search"
+            placeholder="Contraparte ou objeto"
+        /></label>
+        <label
+          >Exibir<select id="filter">
+            <option value="todos">Todos os contratos</option>
+            <option value="revisao">Aguardando revisão</option>
+            <option value="aprovacao">Aguardando aprovação</option>
+            <option value="alterado">Alterados após aprovação</option>
+          </select></label
+        >
+        <div id="contracts"></div>
+        <button id="loadExample" class="secondary" hidden>
+          Carregar exemplo fictício
+        </button>
+        <a id="legacy" href="demo.html" hidden
+          >Conferir envio para assinatura</a
+        >
+        <button id="refresh" class="secondary">Atualizar carteira</button>
+      </aside>
+      <main id="case">
+        <div class="empty">
+          <h1>Selecione um contrato</h1>
+          <p>Abra um contrato da carteira ou cadastre o primeiro.</p>
+        </div>
+      </main>
+    </div>
+    <dialog id="createDialog">
+      <form id="createForm">
+        <div class="row">
+          <h2>Novo contrato</h2>
+          <button type="button" data-close="createDialog" class="secondary">
+            Fechar
+          </button>
+        </div>
+        <label>Objeto<input name="objeto" maxlength="500" required /></label
+        ><label
+          >Contraparte<input
+            name="contraparte"
+            maxlength="200"
+            required /></label
+        ><label>Carteira<select name="carteira" id="wallet"></select></label
+        ><label
+          >Valor total em reais<input
+            name="valor"
+            type="number"
+            min="0"
+            max="1000000000000"
+            step="0.01"
+            required /></label
+        ><button>Cadastrar contrato</button>
+      </form>
+    </dialog>
+    <dialog id="sourceDialog">
+      <div class="row">
+        <h2 id="sourceTitle">Documento</h2>
+        <button data-close="sourceDialog" class="secondary">Fechar</button>
+      </div>
+      <p id="sourceMeta"></p>
+      <button id="downloadSource" class="secondary">Baixar original</button>
+      <div id="sourceText"></div>
+    </dialog>
+    <footer>GovFlex · R² Solutions Group</footer>
+    <script src="app.js" type="module"></script>
+  </body>
+</html>

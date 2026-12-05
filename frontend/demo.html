@@ -8,17 +8,48 @@
   <link rel="icon" href="consulta/govlex-logo.svg" type="image/svg+xml" />
   <title>GovLex: este contrato pode ser enviado para assinatura?</title>
   <link rel="stylesheet" href="estilo.css" />
+  <link rel="stylesheet" href="inicio.css" />
 </head>
-<body>
+<body class="sem-perfil">
   <header class="barra">
-    <img class="logo" src="consulta/govlex-logo.svg" alt="GovLex" width="173" height="48" />
-    <label class="quem">Consultando como
-      <select id="perfil"></select>
-    </label>
+    <a href="index.html" aria-label="Página inicial do GovLex"><img class="logo" src="consulta/govlex-logo.svg" alt="GovLex" width="173" height="48" /></a>
+    <div id="quemAtivo" class="quem-ativo oculto">
+      <span><small>Consultando como</small><b id="quemNome"></b></span>
+      <button id="trocar" type="button">Trocar perfil</button>
+    </div>
   </header>
-  <p class="faixa">Demonstração com dados fictícios. Não há login: o perfil é escolhido acima e os atos ficam registrados em nome dele, sem valor de prova de autoria.</p>
+  <p class="faixa">Demonstração com dados fictícios. Não há login: você escolhe um perfil e os atos ficam registrados em nome dele, sem valor de prova de autoria.</p>
 
   <main>
+    <section id="entrada" class="entrada" aria-labelledby="tEntrada">
+      <div>
+        <h1 id="tEntrada">Escolha um perfil para entrar</h1>
+        <p class="sub">Cada perfil tem uma permissão diferente sobre o contrato CTR-2026-0147. Quem aplica a permissão é o servidor: a tela só mostra o que ele devolve.</p>
+      </div>
+      <ul class="cartoes-perfil">
+        <li><button class="cartao-perfil" type="button" data-perfil="ana.souza">
+          <span class="nome">Ana Souza</span>
+          <span class="area">Jurídico · carteira Fornecedores TI</span>
+          <ul class="permissoes"><li class="sim"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg><span>Consulta o contrato</span></li><li class="sim"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg><span>Abre os documentos</span></li><li class="sim"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg><span>Envia para assinatura, se não houver pendência</span></li></ul>
+          <span class="entrar">Entrar como Ana</span>
+        </button></li>
+        <li><button class="cartao-perfil" type="button" data-perfil="joao.prado">
+          <span class="nome">João Prado</span>
+          <span class="area">Compras · carteira Fornecedores TI</span>
+          <ul class="permissoes"><li class="sim"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg><span>Consulta o contrato</span></li><li class="sim"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg><span>Abre os documentos</span></li><li class="nao"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg><span>Não envia para assinatura</span></li></ul>
+          <span class="entrar">Entrar como João</span>
+        </button></li>
+        <li><button class="cartao-perfil" type="button" data-perfil="carla.mendes">
+          <span class="nome">Carla Mendes</span>
+          <span class="area">Marketing · carteira Agências</span>
+          <ul class="permissoes"><li class="nao"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg><span>Não consulta o contrato, que é de outra carteira</span></li><li class="nao"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg><span>Não abre os documentos</span></li><li class="nao"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg><span>Não envia para assinatura</span></li></ul>
+          <span class="entrar">Entrar como Carla</span>
+        </button></li>
+      </ul>
+      <p id="falhaEntrada" class="nota oculto" role="alert">Não foi possível entrar com este perfil. Tente de novo.</p>
+      <p class="nota">Perfis de demonstração, sem senha. Em uso real, a identidade vem do login corporativo.</p>
+    </section>
+
     <section class="abertura">
       <div>
         <h1>Este contrato pode ser enviado para assinatura?</h1>
