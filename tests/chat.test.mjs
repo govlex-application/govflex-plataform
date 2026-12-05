@@ -633,12 +633,12 @@ test("chat simulado busca cláusula de multa em vez do valor total, combina valo
   const state = await repo.ler(ana.organizacao);
   const transLeste = state.contratos.find((c) => /TransLeste/.test(c.contraparte));
 
-  // 1) Pergunta pelo valor da multa deve buscar a cláusula de multa, não devolver só o valor total do contrato
+  // 1) Pergunta pelo valor (ou valor máximo) da multa deve buscar a cláusula de multa, não devolver o valor total do contrato
   const rMulta = await conversarSobreContratos({
     state,
     user: ana,
     contratoId: transLeste.id,
-    mensagem: "Qual é o valor da multa?",
+    mensagem: "Qual é o valor máximo da multa?",
   });
   assert.doesNotMatch(rMulta.resposta, /Valores cadastrados nos contratos autorizados/);
   assert.match(rMulta.resposta, /multa/i);

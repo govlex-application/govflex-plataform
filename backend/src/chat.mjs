@@ -813,13 +813,14 @@ function respostaLocal({
       normMsg,
     )
   ) {
-    const linhas = escopo.map(
+    const listaAlvo = mencionados.length ? mencionados : escopo;
+    const linhas = listaAlvo.map(
       (c) =>
         `- ${c.contraparte} (${c.carteira}): ${c.objeto}, ${brl(c.valor)}, ${c.versoes.length} versão(ões), status: ${statusResumoContrato(c)}.`,
     );
     return {
-      texto: `Você tem acesso a ${escopo.length} contrato(s) nas carteiras ${user.carteiras.join(", ")}:\n${linhas.join("\n")}`,
-      contratosCitados: escopo.map((c) => ({
+      texto: `Você tem acesso a ${listaAlvo.length} contrato(s) no escopo consultado (${user.carteiras.join(", ")}):\n${linhas.join("\n")}`,
+      contratosCitados: listaAlvo.map((c) => ({
         id: c.id,
         contraparte: c.contraparte,
         versaoId: c.versoes.at(-1)?.id || null,
@@ -831,9 +832,9 @@ function respostaLocal({
   const palavrasContrapartesAlvo = new Set(
     alvo.flatMap((c) => palavrasRelevantes(c.contraparte)),
   );
-  const termosBusca = (normMsg.match(/\p{L}{4,}/gu) || []).filter(
-    (p) => !STOPWORDS_BUSCA.has(p) && !palavrasContrapartesAlvo.has(p),
-  );
+  const termosBusca = (
+    normMsg.match(/[\p{L}\p{N}]{2,}-[\p{L}\p{N}]+|\p{L}{4,}/gu) || []
+  ).filter((p) => !STOPWORDS_BUSCA.has(p) && !palavrasContrapartesAlvo.has(p));
   const buscarTrechos = (termos) => {
     const achados = [];
     const citadosB = [];
@@ -866,7 +867,7 @@ function respostaLocal({
   };
 
   const pedeValorClausula =
-    /\bvalor(?:es)?\s+(?:da|do|de)\s+(?:multa|penalidade|indenizacao|limite|teto|desconto|juros|parcela|fatura|reembolso|clausula)\b/.test(
+    /\bvalor(?:es)?\s+(?:(?:maximo|minimo|total|mensal|diario|limite|teto)\s+)?(?:da|do|de)\s+(?:multa|penalidade|indenizacao|limite|teto|desconto|juros|parcela|fatura|reembolso|clausula)\b/.test(
       normMsg,
     );
   if (
