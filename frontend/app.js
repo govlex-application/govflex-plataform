@@ -625,6 +625,7 @@ function resetChat() {
   chatScopeId = "";
   chatPending = false;
   $("chatMessages").innerHTML = "";
+  $("chatInput").value = "";
 }
 async function sendChatMessage(raw) {
   const texto = String(raw || "").trim();

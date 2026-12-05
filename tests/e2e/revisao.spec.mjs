@@ -292,7 +292,12 @@ test("chat de IA responde sobre contratos autorizados e bloqueia contratos sem a
     "Não encontrei esse contrato nas suas carteiras autorizadas.",
   );
 
-  // Troca para Carla Mendes: histórico limpa e gaveta fecha
+  // Rascunho não enviado da Ana não pode permanecer ao trocar para Carla
+  await drawer
+    .locator("#chatInput")
+    .fill("Rascunho privado da Ana sobre DataPonte");
+
+  // Troca para Carla Mendes: histórico e rascunho limpam e gaveta fecha
   await drawer.getByRole("button", { name: "Fechar", exact: true }).click();
   await page.getByRole("button", { name: "Trocar perfil" }).click();
   await page.getByLabel("Perfil da demonstração").selectOption("carla.mendes");
@@ -309,6 +314,7 @@ test("chat de IA responde sobre contratos autorizados e bloqueia contratos sem a
   await page.getByRole("button", { name: "Chat de IA", exact: true }).click();
   await expect(drawer).toBeVisible();
   await expect(drawer.locator(".chat-msg")).toHaveCount(0);
+  await expect(drawer.locator("#chatInput")).toHaveValue("");
   await expect(drawer.locator("#chatAccessNote")).toContainText("Agências");
 
   await drawer
