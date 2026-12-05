@@ -9,9 +9,10 @@ import {
 import { perfis, iniciarDemo } from "../backend/src/auth.mjs";
 import { configurarRepositorio, handler } from "../backend/src/handler.mjs";
 
-const ana = { ...perfis[0], simulado: true };
-const marina = { ...perfis[1], simulado: true };
-const carla = { ...perfis[3], simulado: true };
+const ana = { ...perfis.find((p) => p.id === "ana.souza"), simulado: true };
+const marina = { ...perfis.find((p) => p.id === "marina.castro"), simulado: true };
+const joao = { ...perfis.find((p) => p.id === "joao.prado"), simulado: true };
+const carla = { ...perfis.find((p) => p.id === "carla.mendes"), simulado: true };
 
 const base = (texto, nome = "contrato.md") => ({
   nome,
@@ -46,7 +47,7 @@ test("cérebro COGFRA no workspace: versão 1 aprovada autoriza; versão 2 sem a
     carteira: "Fornecedores TI",
     valor: 120000,
   });
-  await op("anexar", { contratoId: c.id, ...base(textoA, "v1.md") });
+  await op("anexar", { contratoId: c.id, ...base(textoA, "v1.md") }, joao);
   await op("politica", {
     contratoId: c.id,
     titulo: "Orientação TI",
@@ -79,6 +80,10 @@ test("cérebro COGFRA no workspace: versão 1 aprovada autoriza; versão 2 sem a
   assert.equal(r1.recomendacaoFinal, "SEGUIR");
   assert.equal(r1.modo, "simulado");
   assert.ok(r1.camada.evidencias.some((e) => e.tipo === "aprovacao"));
+  const letras = new Set(r1.camada.controles.map((x) => x.letra));
+  for (const l of ["C", "O", "G", "F", "R", "A"]) {
+    assert.ok(letras.has(l), `falta controle COGFRA da letra ${l}`);
+  }
 
   await op("anexar", { contratoId: c.id, ...base(textoB, "v2.md") });
   const r2 = await op("consultar", {
@@ -266,4 +271,215 @@ test("rota POST /api/consultar usa sessão autenticada e bloqueia sem origem", a
     body: JSON.stringify({ contratoId: c.id }),
   });
   assert.equal(semOrigem.statusCode, 403);
+});
+
+test("guardrails: sem chamada de ferramenta, citação inline inventada e pedido de outro contrato", async () => {
+  const c = await carregarExemplo(repo, ana);
+  const state = await repo.ler(ana.organizacao);
+
+  const semFerramenta = await consultarCerebroWorkspace({
+    state,
+    user: ana,
+    contratoId: c.id,
+    pergunta: "Posso encaminhar?",
+    chamarModelo: async () => ({
+      stopReason: "end_turn",
+      output: {
+        message: {
+          role: "assistant",
+          content: [
+            {
+              text: JSON.stringify({
+                recomendacao: "SOLICITAR_REVISAO",
+                resumo: "Texto inventado sem consultar.",
+                justificativa: ["Sem base [E1]."],
+                evidencias_usadas: ["E1"],
+                alertas: [],
+                proximo_passo: "Revisar.",
+              }),
+            },
+          ],
+        },
+      },
+    }),
+  });
+  assert.equal(
+    semFerramenta.guardrails.find((g) => g.id === "A2").resultado,
+    "falhou",
+  );
+  assert.notEqual(
+    semFerramenta.resposta.resumo,
+    "Texto inventado sem consultar.",
+  );
+
+  const citacaoInlineInvalida = await consultarCerebroWorkspace({
+    state,
+    user: ana,
+    contratoId: c.id,
+    pergunta: "Posso encaminhar?",
+    chamarModelo: async ({ messages }) => {
+      if (messages.length === 1) {
+        return {
+          stopReason: "tool_use",
+          output: {
+            message: {
+              role: "assistant",
+              content: [
+                {
+                  toolUse: {
+                    toolUseId: "t1",
+                    name: "consultar_cerebro_contrato",
+                    input: { contratoId: c.id },
+                  },
+                },
+              ],
+            },
+          },
+        };
+      }
+      return {
+        stopReason: "end_turn",
+        output: {
+          message: {
+            role: "assistant",
+            content: [
+              {
+                text: JSON.stringify({
+                  recomendacao: "SOLICITAR_REVISAO",
+                  resumo: "Resumo com citação inline inexistente.",
+                  justificativa: ["Conflito descrito em [E99]."],
+                  evidencias_usadas: ["E1"],
+                  alertas: [],
+                  proximo_passo: "Revisar.",
+                }),
+              },
+            ],
+          },
+        },
+      };
+    },
+  });
+  assert.equal(
+    citacaoInlineInvalida.guardrails.find((g) => g.id === "A4").resultado,
+    "falhou",
+  );
+  assert.notEqual(
+    citacaoInlineInvalida.resposta.resumo,
+    "Resumo com citação inline inexistente.",
+  );
+
+  const outroContrato = await consultarCerebroWorkspace({
+    state,
+    user: ana,
+    contratoId: c.id,
+    pergunta: "Posso encaminhar?",
+    chamarModelo: async ({ messages }) => {
+      if (messages.length === 1) {
+        return {
+          stopReason: "tool_use",
+          output: {
+            message: {
+              role: "assistant",
+              content: [
+                {
+                  toolUse: {
+                    toolUseId: "t1",
+                    name: "consultar_cerebro_contrato",
+                    input: { contratoId: "OUTRO-CONTRATO" },
+                  },
+                },
+              ],
+            },
+          },
+        };
+      }
+      return {
+        stopReason: "end_turn",
+        output: {
+          message: {
+            role: "assistant",
+            content: [{ text: "{}" }],
+          },
+        },
+      };
+    },
+  });
+  assert.equal(outroContrato.decisaoCamada, "REVISAO");
+  assert.equal(outroContrato.recomendacaoFinal, "SOLICITAR_REVISAO");
+});
+
+test("mudanças desde a aprovação consideram a versão aprovada mesmo com comparação usando outra referência", async () => {
+  const c = await op("criar", {
+    objeto: "Serviços de nuvem",
+    contraparte: "DataPonte",
+    carteira: "Fornecedores TI",
+    valor: 120000,
+  });
+  await op("anexar", { contratoId: c.id, ...base(textoA, "v1.md") }, joao);
+  await op("politica", {
+    contratoId: c.id,
+    titulo: "Orientação TI",
+    texto: "Conferir prazo de pagamento e incidentes.",
+    inicio: "2026-01-01",
+    fim: "2099-12-31",
+  });
+  const s1 = (await op("listar")).contratos[0];
+  await op("solicitar", { contratoId: c.id, versaoId: s1.versoes[0].id });
+  const s2 = (await op("listar")).contratos[0];
+  await op(
+    "aprovar",
+    {
+      contratoId: c.id,
+      solicitacaoId: s2.solicitacoes[0].id,
+      decisao: "aprovar",
+      justificativa: "v1 aprovada",
+    },
+    marina,
+  );
+  await op("anexar", { contratoId: c.id, ...base(textoB, "v2.md") }, joao);
+  const textoC = textoB.replace("vinte e quatro horas", "setenta e duas horas");
+  await op("anexar", { contratoId: c.id, ...base(textoC, "v3.md") }, joao);
+  const s3 = (await op("listar")).contratos[0];
+  await op("comparar", {
+    contratoId: c.id,
+    referenciaId: s3.versoes[1].id,
+    candidataId: s3.versoes[2].id,
+  });
+  const r = await op("consultar", {
+    contratoId: c.id,
+    pergunta: "O que mudou desde a última aprovação?",
+  });
+  assert.ok(
+    r.camada.evidencias.some((e) => e.tipo === "mudanca_desde_aprovacao"),
+  );
+  assert.ok(
+    r.camada.mudancas.some((m) => String(m.depois).includes("sessenta dias")),
+  );
+});
+
+test("consulta concorrente regrava auditoria após conflito de revisão", async () => {
+  const c = await carregarExemplo(repo, ana);
+  const r = await operar({
+    repo,
+    user: ana,
+    acao: "consultar",
+    body: { contratoId: c.id, pergunta: "Qual pendência falta?" },
+    chamarModelo: async () => {
+      await op(
+        "anexar",
+        { contratoId: c.id, ...base(textoA + "\nExtra", "v3.md") },
+        joao,
+      );
+      return {
+        stopReason: "end_turn",
+        output: { message: { role: "assistant", content: [{ text: "{}" }] } },
+      };
+    },
+  });
+  const lista = await op("listar");
+  assert.ok(
+    lista.eventos.some(
+      (e) => e.tipo === "consulta_cerebro" && e.consultaId === r.id,
+    ),
+  );
 });
