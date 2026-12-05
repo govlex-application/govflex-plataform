@@ -575,6 +575,19 @@ test("chat simulado preserva contrato mencionado no histórico em perguntas de s
   assert.match(r.resposta, /DataPonte/);
   assert.doesNotMatch(r.resposta, /TransLeste/);
   assert.equal(r.contratosCitados.length, 1);
+
+  // Pergunta citando outra carteira autorizada sobrescreve o contrato do histórico
+  const rCarteira = await conversarSobreContratos({
+    state,
+    user: ana,
+    mensagem: "Qual o valor dos contratos da carteira de Logística?",
+    historico: [
+      { papel: "usuario", texto: "Me fale sobre a DataPonte" },
+      { papel: "assistente", texto: "DataPonte Sistemas Ltda está na carteira Fornecedores TI." },
+    ],
+  });
+  assert.match(rCarteira.resposta, /TransLeste/);
+  assert.doesNotMatch(rCarteira.resposta, /DataPonte/);
 });
 
 test("chat simulado busca cláusula de multa em vez do valor total, combina valor e prazo e avisa termo ausente", async () => {

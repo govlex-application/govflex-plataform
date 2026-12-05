@@ -753,10 +753,15 @@ function buscarSegmentosPorPalavras(c, palavras) {
 
 function contratosMencionadosNoTexto(texto, escopo) {
   const norm = normalizar(texto);
-  return escopo.filter((c) => {
+  const diretos = escopo.filter((c) => {
     if (norm.includes(normalizar(c.id))) return true;
     const palavrasC = palavrasRelevantes(c.contraparte);
     return palavrasC.some((p) => contemTermo(norm, p));
+  });
+  if (diretos.length) return diretos;
+  return escopo.filter((c) => {
+    const cartNorm = normalizar(c.carteira);
+    return cartNorm && contemTermo(norm, cartNorm);
   });
 }
 
