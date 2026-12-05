@@ -232,9 +232,19 @@ footer { padding:20px 32px 84px; color:#1E293B; font-size:.82rem; text-align:rig
   .chat-fab { right:16px; bottom:16px; }
   .chat-drawer {
     right:12px; left:12px; bottom:12px;
-    width:auto; height:min(78dvh, 620px);
+    width:auto; height:min(calc(100dvh - 24px), 620px);
     border-radius:18px;
   }
+}
+@media (max-height:540px) {
+  .chat-drawer {
+    top:12px; bottom:12px; height:auto;
+    overflow-y:auto;
+  }
+  .chat-header { padding:10px 16px; }
+  .chat-scope { padding:8px 16px; }
+  .chat-messages { min-height:140px; padding:12px 16px; }
+  .chat-form { padding:10px 16px; }
 }
 
 /* sem zoom no celular: nem pinça, nem toque duplo, nem o zoom do iPhone ao focar um campo */
