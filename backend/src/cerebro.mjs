@@ -897,7 +897,7 @@ export async function consultarCerebroWorkspace({
           continue;
         }
         const alvo = input?.contratoId === contratoId ? contratoId : null;
-        resultadoCamada = alvo
+        const resultadoFerramenta = alvo
           ? avaliarContratoWorkspace({
               state,
               user,
@@ -922,15 +922,18 @@ export async function consultarCerebroWorkspace({
               lacunas: [],
               mudancas: [],
             };
+        if (alvo) {
+          resultadoCamada = resultadoFerramenta;
+        }
         chamadas.push({
           ferramenta: name,
           entrada: input,
-          decisaoCamada: resultadoCamada.decisao,
+          decisaoCamada: resultadoFerramenta.decisao,
         });
         respostas.push({
           toolResult: {
             toolUseId,
-            content: [{ json: contextoParaIA(resultadoCamada) }],
+            content: [{ json: contextoParaIA(resultadoFerramenta) }],
           },
         });
       }
