@@ -221,9 +221,7 @@ function desenhar(c) {
   desenharExplicacao(completo ? c.explicacao : null);
 
   mostrar('resultado', true);
-  if (!tourDemo.isOpen()) {
-    $('veredito').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-  }
+  $('veredito').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   tourDemo.refresh();
 }
 
