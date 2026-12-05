@@ -273,8 +273,12 @@ export async function conferirContrato({ fontes, usuarioId, contratoId, agora = 
     `${lista(cadastro.signatarios.contratante)}. Para ${reais(valor)}, o estatuto exige ${r1.regra?.exige || 'regra não localizada'}.`);
   verificar('Signatários', 'R2', `Poderes do signatário da ${cadastro.contraparte}`, r2.ok ? 'conferido' : 'pendente',
     `${lista(cadastro.signatarios.contraparte)}. O contrato social exige ${r2.regra?.exige || 'regra não localizada'}.`);
+  const r3 = Boolean(cadastro.assinatura?.modalidade) && Boolean(arquivoObj) && /^## Cláusula \d+ — Assinatura eletrônica/m.test(arquivoObj.conteudo);
+  verificar('Signatários', 'R3', 'Forma de assinatura definida', r3 ? 'conferido' : 'pendente',
+    r3 ? `${cadastro.assinatura.modalidade}.` : 'A forma de assinatura não está no cadastro ou a minuta não tem a cláusula de assinatura eletrônica.');
   if (!r1.ok) pendencia('P-PODERES-CONTRATANTE', `Os signatários indicados pela ${cadastro.contratante} não atendem ao ${pNimbus?.documento}: para ${reais(valor)}, exige-se ${r1.regra?.exige}.`, 'Indicar signatários com poderes.', 'Jurídico');
   if (!r2.ok) pendencia('P-PODERES-CONTRAPARTE', `Não foi comprovado que ${lista(cadastro.signatarios.contraparte)} tem poderes para assinar pela ${cadastro.contraparte}.`, 'Pedir à contraparte o documento societário ou a procuração.', 'Compras');
+  if (!r3) pendencia('P-FORMA', 'A forma de assinatura não está definida ou não consta da minuta.', 'Definir a forma de assinatura e incluir a cláusula.', 'Jurídico');
   if (pNimbus) doc({ tipo: `Poderes de representação da ${cadastro.contratante}`, chave: 'poderes/nimbus-varejo.json', papel: r1.ok ? 'sustenta' : 'nao_se_aplica', trecho: `${pNimbus.documento}. Para ${reais(valor)}: ${r1.regra?.exige}.` });
   if (pData) doc({ tipo: `Poderes de representação da ${cadastro.contraparte}`, chave: 'poderes/dataponte.json', papel: r2.ok ? 'sustenta' : 'nao_se_aplica', trecho: `${pData.documento}. Exige ${r2.regra?.exige}.` });
   if (comparacao) {
@@ -331,6 +335,22 @@ export async function conferirContrato({ fontes, usuarioId, contratoId, agora = 
       politica: `POL-JUR-007, vigente desde ${dataBR(politica.vigenteDesde)}` },
     pendencias, verificacoes, comparacao, informativo, documentos, envio, fontesConsultadas: lidas
   };
+}
+
+// trecho literal de uma minuta listada na conferência (no máximo 1.500 caracteres)
+export async function lerTrecho({ fontes, conferencia, documentoId, clausula }) {
+  const doc = conferencia.documentos.find((d) => d.id === documentoId);
+  if (!doc) return { erro: 'Documento fora da lista desta conferência.' };
+  if (!doc.chave.startsWith('drive/')) return { erro: 'Só as minutas podem ser lidas em trecho.' };
+  const arquivo = await fontes.ler(doc.chave);
+  if (!arquivo) return { erro: 'Documento não encontrado.' };
+  let texto = arquivo.conteudo;
+  if (clausula) {
+    const achado = [...blocos(texto)].find(([nome]) => nome.startsWith(`Cláusula ${String(clausula).replace(/\D/g, '')} `));
+    if (!achado) return { erro: `A minuta não tem a cláusula ${clausula}.` };
+    texto = `${achado[0]}\n${achado[1]}`;
+  }
+  return { documento: doc.id, tipo: doc.tipo, trecho: texto.slice(0, 1500) };
 }
 
 // o que vai para a IA: sem e-mails, sem texto de mensagem informal, sem chaves internas

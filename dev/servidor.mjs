@@ -6,7 +6,7 @@ import { extname, join } from 'node:path';
 import { handler } from '../backend/src/handler.mjs';
 
 const RAIZ = new URL('../frontend', import.meta.url).pathname;
-const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
+const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 const porta = Number(process.env.PORT || 5173);
 
 createServer(async (req, res) => {

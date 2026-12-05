@@ -1,4 +1,7 @@
 /* R² Solutions Group – Tech & Consulting */
+/* Fontes servidas pelo próprio site (licença OFL), pra não expor o acesso a terceiros. */
+@font-face { font-family:"Bricolage Grotesque"; font-weight:500 700; font-display:swap; src:url(fontes-tipo/bricolage-grotesque-0.woff2) format("woff2"); }
+@font-face { font-family:"Public Sans"; font-weight:400 700; font-display:swap; src:url(fontes-tipo/public-sans-1.woff2) format("woff2"); }
 :root {
   --tinta:#171a2b; --papel:#fff; --chao:#eceef3; --fio:#cfd3de; --suave:#565c73;
   --anil:#2f3fa0; --verde:#0e6b4a; --verde-f:#dff1e8; --ocre:#8a5a00; --ocre-f:#fbefd2; --vinho:#a3243b; --vinho-f:#f9e1e5; --cinza:#4a5066;

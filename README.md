@@ -27,10 +27,10 @@ Com pendência, o botão de envio fica desabilitado na tela. O bloqueio no servi
 | Minuta | M1–M4 | Arquivo confere com o cadastro; versão final registrada pelo Jurídico; sem versão posterior em aberto; partes e valor iguais ao cadastro |
 | Aprovação do Jurídico | J1–J5 | Aprovação registrada no fluxo; é da versão final (versão e código de integridade); alçada; validade; sem ressalva pendente |
 | Negócio e contraparte | N1, K1 | Aprovação de negócio e orçamentária; aceite da contraparte à versão final |
-| Signatários | R1, R2 | Poderes de representação das duas partes |
+| Signatários | R1–R3 | Poderes de representação das duas partes; forma de assinatura definida no cadastro e na minuta |
 | Informativo | I1 | Mensagens informais sobre aprovação: aparecem, mas não entram no veredito |
 
-A IA tem uma ferramenta só, `conferir_envio_para_assinatura`, e não recebe e-mails nem o texto de mensagens informais. Não existe ferramenta de envio ou de alteração.
+A IA tem duas ferramentas de leitura: `conferir_envio_para_assinatura` e `ler_trecho_de_documento` (trecho literal de minuta listada na conferência). Não recebe e-mails nem o texto de mensagens informais. Não existe ferramenta de envio ou de alteração.
 
 ## Fontes (pasta `fontes/`, S3 versionado na AWS)
 

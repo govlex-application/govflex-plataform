@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fontesEmMemoria, aplicarCenario, CHAVE_REGISTRO } from '../backend/src/fontes.mjs';
 import { trilhaEmMemoria } from '../backend/src/trilha.mjs';
-import { conferirContrato, paraIA } from '../backend/src/camada.mjs';
+import { conferirContrato, paraIA, lerTrecho } from '../backend/src/camada.mjs';
 import { conferirComExplicacao, EXPLICACAO_INDISPONIVEL } from '../backend/src/agente.mjs';
 import { handler, configurar } from '../backend/src/handler.mjs';
 
@@ -41,9 +41,9 @@ test('teste 1: v3 aprovada, todas as condições conferidas, liberado', async ()
   assert.equal(r.veredito, 'LIBERADO');
   assert.equal(r.selo, 'Liberado para envio à assinatura');
   assert.equal(r.pendencias.length, 0);
-  for (const id of ['A1', 'M1', 'M2', 'M3', 'M4', 'J1', 'J2', 'J3', 'J4', 'J5', 'N1', 'K1', 'R1', 'R2']) assert.equal(estado(r, id), 'conferido', id);
+  for (const id of ['A1', 'M1', 'M2', 'M3', 'M4', 'J1', 'J2', 'J3', 'J4', 'J5', 'N1', 'K1', 'R1', 'R2', 'R3']) assert.equal(estado(r, id), 'conferido', id);
   assert.equal(r.validadeDaLiberacao, 'Liberação válida até 15/12/2026, enquanto a versão final não mudar.');
-  assert.match(r.carimbo, /^Conferido em 05\/12\/2026 às 17h00 \(horário de Brasília\) por Ana Souza \(Jurídico\) · Versão v3 · Código de integridade 8b0823307c86…$/);
+  assert.match(r.carimbo, /^Conferido em 05\/12\/2026 às 17h00 \(horário de Brasília\) por Ana Souza \(Jurídico\) · Versão v3 · Código de integridade cbe4814a8605…$/);
   // no cenário 1 não há vestígio da v4 nem mensagem informal
   assert.equal(r.informativo, null);
   assert.ok(!JSON.stringify(r).includes('v4'));
@@ -247,4 +247,20 @@ test('corpo que não é objeto JSON não derruba a API', async () => {
     const r = await handler({ rawPath: '/api/conferir', requestContext: { http: { method: 'POST' } }, body });
     assert.equal(JSON.parse(r.body).veredito, 'SEM_ACESSO');
   }
+});
+
+test('forma de assinatura fora do cadastro vira pendência', async () => {
+  const fontes = fontesEmMemoria(DIR);
+  await alterar(fontes, CHAVE_REGISTRO(ID), (c) => { c.assinatura.modalidade = ''; });
+  assert.deepEqual((await conferir(fontes)).pendencias.map((p) => p.codigo), ['P-FORMA']);
+});
+
+test('leitura de trecho: só minuta listada na conferência', async () => {
+  const fontes = await cenario2();
+  const conferencia = await conferir(fontes);
+  const r = await lerTrecho({ fontes, conferencia, documentoId: 'D2', clausula: '9' });
+  assert.match(r.trecho, /limitada a 3 \(três\) meses/);
+  assert.ok((await lerTrecho({ fontes, conferencia, documentoId: 'D99' })).erro);
+  assert.ok((await lerTrecho({ fontes, conferencia, documentoId: 'D4' })).erro);
+  assert.ok((await lerTrecho({ fontes, conferencia, documentoId: 'D2', clausula: '77' })).erro);
 });

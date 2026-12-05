@@ -1,7 +1,7 @@
 // R² Solutions Group – Tech & Consulting
 // IA (Claude no Bedrock): só reescreve o resultado da regra em linguagem simples.
 // Não decide, não recomenda conduta. Se contrariar o veredito, a explicação é descartada.
-import { conferirContrato, paraIA } from './camada.mjs';
+import { conferirContrato, paraIA, lerTrecho } from './camada.mjs';
 
 export const MODELO = process.env.BEDROCK_MODEL_ID || 'us.anthropic.claude-sonnet-4-5-20250929-v1:0';
 export const EXPLICACAO_INDISPONIVEL = 'Explicação indisponível nesta consulta. O resultado acima não depende dela.';
@@ -12,6 +12,7 @@ Regras:
 - O veredito, as pendências e as providências já vêm prontos da ferramenta. Você não decide, não recomenda conduta e não sugere providência diferente das devolvidas.
 - Não qualifique juridicamente as alterações (não use "material", "abusiva", "ilegal", "grave").
 - Não sugira alterar cadastro, versão ou aprovação.
+- Para citar o texto de uma cláusula, use ler_trecho_de_documento e transcreva sem interpretar.
 - Cite os documentos por D1, D2... Não invente documento, versão, pessoa ou data.
 - Valores no formato R$ 1.200.000,00 e datas no formato 05/12/2026. Use "versão final da minuta", nunca "versão vigente".
 - Se o veredito não for LIBERADO, não escreva "liberado", "autorizado", "pode enviar", "pode assinar" nem "pode seguir".
@@ -24,6 +25,14 @@ const FERRAMENTA = {
     name: 'conferir_envio_para_assinatura',
     description: 'Confere as condições de envio da POL-JUR-007 para a versão final da minuta: integridade do arquivo, registro da versão, aprovação do Jurídico, aprovação de negócio, aceite da contraparte e poderes dos signatários. Devolve veredito, pendências com providência, verificações e documentos.',
     inputSchema: { json: { type: 'object', properties: { contratoId: { type: 'string', description: 'Ex.: CTR-2026-0147' } }, required: ['contratoId'] } }
+  }
+};
+
+const FERRAMENTA_TRECHO = {
+  toolSpec: {
+    name: 'ler_trecho_de_documento',
+    description: 'Lê o trecho literal de uma minuta listada na conferência (D1, D2...). Use para perguntas como "o que diz a cláusula 9?". Só funciona depois de conferir_envio_para_assinatura.',
+    inputSchema: { json: { type: 'object', properties: { documentoId: { type: 'string', description: 'Ex.: D2' }, clausula: { type: 'string', description: 'Número da cláusula, opcional' } }, required: ['documentoId'] } }
   }
 };
 
@@ -44,10 +53,10 @@ function lerJson(texto) {
 async function conversar({ converse, fontes, usuarioId, contratoId, pergunta, agora, conferencia }) {
   const mensagens = [{ role: 'user', content: [{ text: `Contrato: ${contratoId}\nPergunta: ${pergunta || 'Explique o resultado da conferência.'}` }] }];
   let chamou = false;
-  for (let rodada = 0; rodada < 4; rodada += 1) {
+  for (let rodada = 0; rodada < 6; rodada += 1) {
     const resp = await converse({
       modelId: MODELO, system: [{ text: SISTEMA }], messages: mensagens,
-      toolConfig: { tools: [FERRAMENTA] }, inferenceConfig: { maxTokens: 900, temperature: 0 }
+      toolConfig: { tools: [FERRAMENTA, FERRAMENTA_TRECHO] }, inferenceConfig: { maxTokens: 900, temperature: 0 }
     });
     const msg = resp.output.message;
     mensagens.push(msg);
@@ -57,6 +66,12 @@ async function conversar({ converse, fontes, usuarioId, contratoId, pergunta, ag
     const respostas = [];
     for (const bloco of msg.content.filter((c) => c.toolUse)) {
       const { toolUseId, name, input } = bloco.toolUse;
+      if (name === FERRAMENTA_TRECHO.toolSpec.name) {
+        // só depois da conferência, e só documento listado nela
+        const r = chamou ? await lerTrecho({ fontes, conferencia, documentoId: String(input.documentoId || ''), clausula: input.clausula }) : { erro: 'Chame antes conferir_envio_para_assinatura.' };
+        respostas.push(r.erro ? { toolResult: { toolUseId, status: 'error', content: [{ text: r.erro }] } } : { toolResult: { toolUseId, content: [{ json: r }] } });
+        continue;
+      }
       // o usuário vem do servidor; contrato diferente do consultado é erro
       if (name !== FERRAMENTA.toolSpec.name || input.contratoId !== contratoId) {
         respostas.push({ toolResult: { toolUseId, status: 'error', content: [{ text: 'Chamada não permitida.' }] } });

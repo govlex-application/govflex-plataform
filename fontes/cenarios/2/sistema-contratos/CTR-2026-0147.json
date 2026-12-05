@@ -20,13 +20,13 @@
   },
   "assinatura": {
     "plataforma": "Plataforma de assinatura eletrônica (simulada)",
-    "modalidade": "Assinatura eletrônica sem certificado ICP-Brasil, admitida pelas partes"
+    "modalidade": "Assinatura eletrônica sem certificado ICP-Brasil, admitida pelas partes na cláusula 16"
   },
   "versoes": [
     {
       "versao": "v3",
       "arquivo": "drive/CTR-2026-0147_v3.md",
-      "hashSha256": "8b0823307c86d36dfe635d118b60a71a957b658fef9023b2527a08600c4bd54e",
+      "hashSha256": "cbe4814a86057b65dd31354bb01e27f95feafd0375caf78aff3d7e6c697f35ce",
       "registradaEm": "2026-12-03T18:20:00-03:00",
       "registradaPor": {
         "id": "paulo.reis",
@@ -37,7 +37,7 @@
     {
       "versao": "v4",
       "arquivo": "drive/CTR-2026-0147_v4.md",
-      "hashSha256": "902d5308f4cd971150312562c3e741769c7263440bdd34abad5b0c345791281c",
+      "hashSha256": "92a0fbc59e64f9db3230b3a8d94f36ddf340b3804c7687aeab2fb31486899641",
       "registradaEm": "2026-12-05T10:35:00-03:00",
       "registradaPor": {
         "id": "joao.prado",
