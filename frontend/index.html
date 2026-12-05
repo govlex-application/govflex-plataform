@@ -3,11 +3,11 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
   <meta name="theme-color" content="#CFDDEB" />
-  <meta name="description" content="O GovLex confere, antes do envio para assinatura, se a versão final do contrato é a que o Jurídico aprovou." />
+  <meta name="description" content="O cérebro de contexto entre os sistemas da empresa e a IA. Conecta minutas, aprovações, alçadas e políticas para informar qual versão e regra valem antes da assinatura." />
   <link rel="icon" href="consulta/govlex-logo.svg" type="image/svg+xml" />
-  <title>GovLex: confira o contrato antes de enviar para assinatura</title>
+  <title>GovLex: o cérebro da empresa entre suas fontes e a IA</title>
   <link rel="stylesheet" href="estilo.css" />
   <link rel="stylesheet" href="inicio.css" />
 </head>
@@ -16,7 +16,7 @@
     <img class="logo" src="consulta/govlex-logo.svg" alt="GovLex" width="173" height="48" />
     <nav class="menu" aria-label="Seções">
       <a href="#problema">O problema</a>
-      <a href="#como">Como funciona</a>
+      <a href="#como">O cérebro</a>
       <a href="workspace.html">Revisão de contratos</a>
       <a class="botao" href="demo.html">Abrir a demonstração</a>
     </nav>
@@ -25,15 +25,15 @@
   <main>
     <section class="heroi vidro" aria-labelledby="tHeroi">
       <div class="heroi-texto">
-        <h1 id="tHeroi">Confira o contrato antes de enviar para assinatura.</h1>
-        <p class="sub">O GovLex cruza a versão final da minuta com a aprovação do Jurídico, as alçadas, o aceite da contraparte e os poderes de quem assina. A resposta mostra cada documento usado e quem precisa resolver cada pendência.</p>
+        <h1 id="tHeroi">O cérebro da empresa entre suas fontes e a IA.</h1>
+        <p class="sub">Uma camada entre os sistemas da empresa e a IA. Ela conecta as fontes, identifica quais registros falam do mesmo contrato e informa qual versão e regra valem, para quem e em que situação. Quando a IA consulta essa camada, recebe o contexto aplicável com a origem de cada informação. Se faltar uma evidência importante, o sistema sinaliza a lacuna em vez de inventar.</p>
         <div class="acoes">
           <a class="botao" href="demo.html">Abrir a demonstração</a>
-          <a class="botao claro" href="#como">Como funciona</a>
+          <a class="botao claro" href="#como">Como o cérebro funciona</a>
         </div>
         <p class="nota">Demonstração com contrato e pessoas fictícios. Não é parecer jurídico.</p>
       </div>
-      <figure class="camadas" aria-label="A resposta passa por fontes, contexto e IA">
+      <figure class="camadas" aria-label="A resposta passa por fontes, cérebro de contexto e IA">
         <svg viewBox="0 0 240 240" aria-hidden="true">
           <defs>
             <linearGradient id="gTopo1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity=".2"/></linearGradient>
@@ -63,68 +63,69 @@
         </svg>
         <figcaption>
           <span class="etiqueta-c escura">Fontes</span>
-          <span class="etiqueta-c">Contexto</span>
+          <span class="etiqueta-c">Cérebro</span>
           <span class="etiqueta-c">IA</span>
         </figcaption>
       </figure>
     </section>
 
     <section id="problema" aria-labelledby="tProblema">
-      <h2 id="tProblema">O problema</h2>
-      <p class="chamada">A aprovação do Jurídico vale para uma versão da minuta. O contrato continua mudando depois dela.</p>
+      <h2 id="tProblema">Por que a empresa precisa de um cérebro de contexto</h2>
+      <p class="chamada">As informações que decidem se um contrato pode seguir para assinatura estão espalhadas. Se a IA receber dados soltos, pode juntar os pedaços errados e responder com confiança.</p>
       <ul class="trio">
         <li class="vidro">
-          <b>A minuta muda depois da aprovação</b>
-          <p>A contraparte pede um ajuste, Compras sobe a v4 e a aprovação registrada continua sendo a da v3. Quem envia nem sempre percebe.</p>
+          <b>Registros soltos não dizem qual versão vale</b>
+          <p>A minuta está no Drive, o cadastro no sistema de contratos, o aceite no e-mail e um "aprovado" no Slack. Sem cruzar as fontes, ninguém garante que a aprovação vale para o arquivo atual.</p>
         </li>
         <li class="vidro">
-          <b>"Aprovado" no chat não é aprovação</b>
-          <p>Mensagem e e-mail encaminhado não dizem qual versão foi aprovada, por quem e dentro de qual alçada.</p>
+          <b>Uma nova entrada muda toda a decisão</b>
+          <p>Quando Compras sobe a v4 da minuta, a aprovação do Jurídico continua sendo da v3. Sem verificar vigência e integridade, a equipe envia uma versão não autorizada.</p>
         </li>
         <li class="vidro">
-          <b>Não fica claro quem pode enviar</b>
-          <p>Sem controle por perfil e por carteira, qualquer pessoa com o arquivo em mãos consegue mandar para assinatura.</p>
+          <b>Sem contexto governado, faltam limites e origem</b>
+          <p>Cada pessoa tem acesso a uma carteira e a uma alçada. Sem uma camada intermediária, faltam rastreabilidade da fonte e sinalização clara das lacunas antes do envio.</p>
         </li>
       </ul>
     </section>
 
     <section id="como" aria-labelledby="tComo">
-      <h2 id="tComo">Como funciona</h2>
+      <h2 id="tComo">Como o cérebro da empresa funciona</h2>
+      <p class="chamada">Um recorte funcional para revisão e liberação de contratos: cruza as fontes internas, aplica a regra vigente e entrega à IA apenas o contexto verificado com a origem de cada dado.</p>
       <ol class="trio passos">
         <li class="vidro">
           <span class="etiqueta-c escura">Fontes</span>
-          <b>Lê os registros originais</b>
-          <p>Cadastro do contrato, arquivo da minuta, aprovações do Jurídico e do negócio, aceite da contraparte, poderes dos signatários e políticas internas.</p>
+          <b>Conecta os sistemas da empresa</b>
+          <p>Lê o cadastro do contrato, as minutas no Drive, as aprovações do Jurídico e de Compras, o aceite da contraparte, os poderes dos signatários e as políticas internas.</p>
         </li>
         <li class="vidro">
-          <span class="etiqueta-c">Contexto</span>
-          <b>Aplica a regra, sem IA</b>
-          <p>Confere versão, código de integridade do arquivo, alçada, validade e ressalvas da aprovação. O resultado e as pendências são texto fixo da regra.</p>
+          <span class="etiqueta-c">Cérebro</span>
+          <b>Define qual versão e regra valem</b>
+          <p>Cruza os registros do mesmo contrato, confere integridade, alçada, validade e permissão por perfil. Se faltar uma evidência ou houver versão nova, sinaliza a lacuna sem inventar.</p>
         </li>
         <li class="vidro">
           <span class="etiqueta-c">IA</span>
-          <b>Explica, não decide</b>
-          <p>O Claude, no Amazon Bedrock, reescreve o resultado em linguagem simples e responde perguntas sobre ele. Se contrariar a regra, a explicação é descartada.</p>
+          <b>Consulta a camada e cita a origem</b>
+          <p>O Claude, no Amazon Bedrock, consulta o cérebro em tempo real, explica o resultado em linguagem simples e aponta cada documento usado. Se contrariar a regra, a resposta é descartada.</p>
         </li>
       </ol>
     </section>
 
     <section aria-labelledby="tControles">
-      <h2 id="tControles">O que cada perfil consegue fazer</h2>
-      <p class="chamada">Na demonstração você entra com um de três perfis. O servidor aplica a permissão de cada um.</p>
+      <h2 id="tControles">O mesmo cérebro responde diferente para cada perfil</h2>
+      <p class="chamada">A camada verifica o que vale para cada pessoa no servidor, antes de a IA ver qualquer dado. Na demonstração, teste com três perfis.</p>
       <ul class="trio perfis-resumo">
-        <li class="vidro"><b>Ana Souza</b><span>Jurídico</span><p>Consulta o contrato e envia para assinatura quando não há pendência.</p></li>
-        <li class="vidro"><b>João Prado</b><span>Compras</span><p>Consulta o contrato. O envio é recusado para ele.</p></li>
-        <li class="vidro"><b>Carla Mendes</b><span>Marketing</span><p>Está em outra carteira. Não recebe nenhum dado do contrato.</p></li>
+        <li class="vidro"><b>Ana Souza</b><span>Jurídico</span><p>Consulta o contrato, vê todas as fontes e envia para assinatura quando não há pendência.</p></li>
+        <li class="vidro"><b>João Prado</b><span>Compras</span><p>Consulta o contrato e as fontes da sua carteira. O envio para assinatura é recusado para ele.</p></li>
+        <li class="vidro"><b>Carla Mendes</b><span>Marketing</span><p>Está em outra carteira. A camada bloqueia o acesso antes da IA e não expõe nenhum dado do contrato.</p></li>
       </ul>
     </section>
 
     <section class="convite" aria-labelledby="tConvite">
       <div>
-        <h2 id="tConvite">Teste em dois passos</h2>
+        <h2 id="tConvite">Veja o que muda quando uma entrada muda</h2>
         <ol class="roteiro-inicio">
-          <li><b>Teste 1.</b> Versão final v3, aprovada pelo Jurídico: liberado para envio.</li>
-          <li><b>Teste 2.</b> A versão final passa a ser a v4 e a aprovação continua sendo da v3: o envio é bloqueado e a tela mostra o que mudou.</li>
+          <li><b>Teste 1.</b> Versão final v3, aprovada pelo Jurídico e com todas as evidências: o cérebro libera o envio e mostra a origem de cada verificação.</li>
+          <li><b>Teste 2.</b> A versão final passa a ser a v4 enquanto a aprovação continua na v3: o cérebro bloqueia o envio, sinaliza a lacuna e aponta exatamente o que mudou.</li>
         </ol>
         <a class="botao claro" href="demo.html">Abrir a demonstração</a>
       </div>

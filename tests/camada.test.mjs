@@ -265,7 +265,7 @@ test('envio: recusado com pendência, sem permissão e sem acesso; aceito uma ve
 
   r = await chamar('POST', '/api/enviar', { usuarioId: 'ana.souza' });
   assert.equal(r.status, 200);
-  assert.equal(r.mensagem, 'Envio registrado em 05/12/2026 às 17h00. Envio simulado.');
+  assert.equal(r.mensagem, 'Envio registrado em 05/12/2026 às 17h00.');
   const envio = JSON.parse((await fontes.ler(CHAVE_REGISTRO(ID))).conteudo).envio;
   assert.equal(envio.versao, 'v3');
   assert.equal(envio.aprovacaoJuridica, 'APJ-2026-0412');

@@ -16,8 +16,8 @@
   "textoDaReserva": "Qualquer mudança nas cláusulas 9, 11 ou 14 precisa voltar para mim.",
   "ressalvas": [],
   "registro": {
-    "canal": "Fluxo de aprovações do sistema de contratos (simulado)",
-    "autenticacao": "Login corporativo da aprovadora (simulado)",
+    "canal": "Fluxo de aprovações do sistema de contratos",
+    "autenticacao": "Login corporativo da aprovadora",
     "notificacaoEmail": "<aprov-ctr-2026-0147-v3@nimbusvarejo.example>"
   }
 }

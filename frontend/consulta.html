@@ -3,7 +3,7 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
   <meta name="theme-color" content="#CFDDEB" />
   <title>GovLex: consulta jurídica</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -15,14 +15,14 @@
 <body>
   <header class="topo">
     <img class="logo" src="consulta/govlex-logo.svg" alt="GovLex" width="173" height="48" />
-    <div id="modoSimulado" class="selo-modo vidro oculto" role="note"><span class="ponto" aria-hidden="true"></span>Modo simulado · dados fictícios</div>
+    <div id="modoSimulado" class="selo-modo vidro oculto" role="note"><span class="ponto" aria-hidden="true"></span>Demonstração · dados fictícios</div>
     <details id="painelSimulacao" class="simulacao oculto">
-      <summary class="vidro">Simulação local<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+      <summary class="vidro">Cenários da demonstração<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
       <div class="simulacao-painel vidro">
         <label>Cenário e perfil
           <select id="simCenario"></select>
         </label>
-        <label class="caixa"><input type="checkbox" id="simErro" /> Simular erro de conexão</label>
+        <label class="caixa"><input type="checkbox" id="simErro" /> Testar erro de conexão</label>
         <p class="simulacao-aviso">Só para demonstração. Esta troca de perfil não é controle de acesso: no app conectado, o perfil vem da sessão e a resposta vem do backend.</p>
       </div>
     </details>

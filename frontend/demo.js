@@ -250,7 +250,7 @@ function abrirConfirmacao() {
   const c = ultima;
   const p = perfilAtual();
   $('corpoEnvio').textContent = `Versão ${c.contrato.versaoFinal} · Código de integridade ${c.contrato.hashSha256.slice(0, 12)}… · Signatários: ${c.signatarios.contratante.join(' e ')} (${c.contrato.contratante}); ${c.signatarios.contraparte.join(' e ')} (${c.contrato.contraparte}) · Forma: ${c.assinatura.plataforma.charAt(0).toLowerCase()}${c.assinatura.plataforma.slice(1)}.`;
-  $('avisoEnvio').textContent = `Envio simulado: nenhum documento sai desta demonstração. O ato fica no registro em nome de ${p.nome} (${p.area}).`;
+  $('avisoEnvio').textContent = `Nenhum documento sai deste ambiente de demonstração. O ato fica no registro em nome de ${p.nome} (${p.area}).`;
   $('janelaEnvio').showModal();
 }
 

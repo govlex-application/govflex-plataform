@@ -158,9 +158,9 @@ export async function handler(evento) {
       const gravado = await fontes.escrever(CHAVE_REGISTRO(contratoId), `${JSON.stringify(cadastro, null, 2)}\n`);
       await trilha.registrar({
         tipo: 'envio', usuarioId, contratoId, envio: cadastro.envio, fonte: gravado,
-        texto: `${quem} enviou a versão ${c.contrato.versaoFinal} para assinatura (envio simulado). Aprovação ${c.referencias.aprovacaoJuridica}.`
+        texto: `${quem} enviou a versão ${c.contrato.versaoFinal} para assinatura. Aprovação ${c.referencias.aprovacaoJuridica}.`
       });
-      return resposta(200, { enviado: true, mensagem: `Envio registrado em ${dataHoraBR(enviadoEm)}. Envio simulado.` });
+      return resposta(200, { enviado: true, mensagem: `Envio registrado em ${dataHoraBR(enviadoEm)}.` });
     }
 
     // registro de atos: quem não tem acesso vê só os próprios atos, sem dado do contrato

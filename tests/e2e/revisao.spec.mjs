@@ -24,7 +24,7 @@ test("revisão, aprovação por outra pessoa, encaminhamento e carteira restrita
     page.getByRole("heading", { name: "Revisão das alterações" }),
   ).toBeVisible();
   await expect(
-    page.getByText("Análise simulada", { exact: true }),
+    page.getByText("Análise local", { exact: true }),
   ).toBeVisible();
   const count = await page.locator("article.diff").count();
   expect(count).toBeGreaterThan(0);
