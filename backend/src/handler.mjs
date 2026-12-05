@@ -134,7 +134,7 @@ export async function handler(evento) {
     if (metodo === 'GET' && caminho === '/api/registro') {
       const c = await conferirContrato({ fontes, usuarioId, contratoId, agora });
       const acesso = temAcesso(c);
-      const eventos = (await trilha.listar(60))
+      const eventos = (await trilha.listar(300))
         .filter((e) => e.texto && (acesso || e.usuarioId === usuarioId))
         .filter((e) => acesso || e.restrito)
         .map((e) => ({ id: e.id, quando: `${dataHoraBR(e.registradoEm)}`, texto: acesso ? e.texto : e.textoSemAcesso }));
