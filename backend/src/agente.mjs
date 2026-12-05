@@ -133,7 +133,7 @@ export async function conferirComExplicacao({ fontes, usuarioId, contratoId, per
     // transcrição entre aspas é citação de documento, não afirmação da IA
     // transcrição entre aspas é citação de documento, e negação ("não pode enviar") não afirma liberação
     const texto = frases.join(' ').replace(/"[^"]*"|“[^”]*”/g, ' ').toLowerCase()
-      .replace(/(não|nao|sem|nem)\s+(?:\S+\s+){0,2}?(liberado|autorizado|pode enviar|pode assinar|pode seguir)/g, ' ');
+      .replace(/(não|nao|sem|nem)\s+(?:[^\s.;:!?]+\s+){0,2}?(liberado|autorizado|pode enviar|pode assinar|pode seguir)/g, ' ');
     const proibida = conferencia.veredito === 'LIBERADO' ? null : PROIBIDAS.find((p) => texto.includes(p));
     if (!r.chamou) descarte = 'a IA respondeu sem chamar a conferência';
     else if (invalidos.length) descarte = `a IA citou documento inexistente (${invalidos.join(', ')})`;
