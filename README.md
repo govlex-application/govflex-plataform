@@ -66,7 +66,7 @@ Com pendência, o botão de envio fica desabilitado na tela. O bloqueio no servi
 | Signatários | R1–R3 | Poderes de representação das duas partes; forma de assinatura definida no cadastro e na minuta |
 | Informativo | I1 | Mensagens informais sobre aprovação: aparecem, mas não entram no veredito |
 
-A IA tem duas ferramentas de leitura: `conferir_envio_para_assinatura` e `ler_trecho_de_documento` (trecho literal de minuta listada na conferência). Não recebe e-mails nem o texto de mensagens informais. Não existe ferramenta de envio ou de alteração.
+A IA tem três ferramentas de leitura: `conferir_envio_para_assinatura`, `ler_trecho_de_documento` (qualquer documento listado na conferência, inclusive a cópia do e-mail e as mensagens informais, que o perfil também pode abrir) e `ler_registro_de_atos`. Ela responde sobre o que o perfil pode ver e avisa que e-mail e mensagem informal não valem como aprovação. Perfil sem acesso não chega à IA. Não existe ferramenta de envio ou de alteração.
 
 ### Fontes (pasta fontes/)
 
