@@ -1,11 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { erro } from "./auth.mjs";
+import { degrees, PDFDocument, rgb, StandardFonts } from "pdf-lib";
+import JSZip from "jszip";
+import { erro, perfis } from "./auth.mjs";
 import { extrair, comparar } from "./documentos.mjs";
 import { hash } from "./repositorio.mjs";
 import { analisar } from "./revisao-ia.mjs";
 const now = () => new Date().toISOString();
 const id = () => randomUUID();
+const MARCA_DAGUA = "VERSÃO NÃO APROVADA – não use para assinatura";
 const texto = (value, max = 500) =>
   typeof value === "string" && value.trim() && value.length <= max
     ? value.trim()
@@ -46,9 +49,81 @@ const version = (c, vid) => {
   return v;
 };
 const policy = (c) => c.politicas.at(-1) || null;
+export function aprovacaoValida(c, v) {
+  const p = policy(c);
+  if (!p) return false;
+  return c.aprovacoes.some(
+    (a) =>
+      a.versaoId === v.id &&
+      a.hash === v.hash &&
+      a.politicaId === p?.id &&
+      !a.revogadaEm,
+  );
+}
+function nomeAutor(v) {
+  return (
+    v.autorNome ||
+    perfis.find((p) => p.id === v.autor)?.nome ||
+    v.autor
+  );
+}
+function mensagemDevolucao(v) {
+  return `A versão foi devolvida a ${nomeAutor(v)}. Aguarde a resposta ou uma nova versão.`;
+}
+function nomeComMarcaDagua(nome) {
+  const ponto = nome.lastIndexOf(".");
+  return ponto > 0
+    ? `${nome.slice(0, ponto)}-NAO-APROVADA${nome.slice(ponto)}`
+    : `${nome}-NAO-APROVADA`;
+}
+async function aplicarMarcaDagua(v) {
+  const bytes = Buffer.from(v.base64, "base64");
+  const ext = v.nome.toLowerCase().split(".").pop();
+  if (ext === "md" || ext === "txt") {
+    const original = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return Buffer.from(
+      `${MARCA_DAGUA}\n\n${original}\n\n${MARCA_DAGUA}\n`,
+      "utf8",
+    );
+  }
+  if (ext === "docx") {
+    const zip = await JSZip.loadAsync(bytes);
+    const arquivo = zip.file("word/document.xml");
+    if (!arquivo) throw new Error("Documento DOCX sem conteúdo.");
+    let xml = await arquivo.async("string");
+    const corpo = xml.match(/<w:body(?:\s[^>]*)?>/);
+    if (!corpo || !xml.includes("</w:body>"))
+      throw new Error("Estrutura DOCX inválida.");
+    const paragrafo = `<w:p><w:r><w:rPr><w:b/><w:color w:val="C00000"/></w:rPr><w:t>${MARCA_DAGUA}</w:t></w:r></w:p>`;
+    xml = xml.replace(corpo[0], `${corpo[0]}${paragrafo}`);
+    xml = xml.replace("</w:body>", `${paragrafo}</w:body>`);
+    zip.file("word/document.xml", xml);
+    return zip.generateAsync({ type: "nodebuffer" });
+  }
+  if (ext === "pdf") {
+    const documento = await PDFDocument.load(bytes);
+    const fonte = await documento.embedFont(StandardFonts.Helvetica);
+    for (const pagina of documento.getPages()) {
+      const tamanho = pagina.getSize();
+      pagina.drawText(MARCA_DAGUA, {
+        x: tamanho.width * 0.06,
+        y: tamanho.height * 0.48,
+        size: 18,
+        font: fonte,
+        color: rgb(0.5, 0.5, 0.5),
+        opacity: 0.45,
+        rotate: degrees(35),
+      });
+    }
+    return Buffer.from(await documento.save());
+  }
+  return null;
+}
 export function elegibilidade(c) {
   const v = c.versoes.at(-1);
   if (!v) return { pode: false, motivo: "Anexe uma minuta." };
+  if (v.devolucao?.aberta)
+    return { pode: false, motivo: mensagemDevolucao(v) };
   if (v.extracao.status !== "concluida")
     return { pode: false, motivo: "Confira a extração do documento." };
   const p = policy(c);
@@ -71,14 +146,7 @@ export function elegibilidade(c) {
         motivo: "Conclua a revisão das alterações da última comparação.",
       };
   }
-  const ap = c.aprovacoes.find(
-    (a) =>
-      a.versaoId === v.id &&
-      a.hash === v.hash &&
-      a.politicaId === p?.id &&
-      !a.revogadaEm,
-  );
-  if (!ap)
+  if (!aprovacaoValida(c, v))
     return {
       pode: false,
       motivo: "A versão atual ainda precisa de aprovação.",
@@ -159,15 +227,41 @@ export async function operar({ repo, user, acao, body, chamarModelo }) {
     await gravar(repo, state, user);
     return summary(c);
   }
+  if (acao === "responder") {
+    const contrato = state.contratos.find(
+      (x) =>
+        x.id === body.contratoId && x.organizacao === user.organizacao,
+    );
+    if (contrato && version(contrato, body.versaoId).autor !== user.id)
+      throw erro(403, "Só quem enviou esta versão pode responder à devolução.");
+  }
   const c = acessar(state, user, body.contratoId);
   if (acao === "documento") {
     const v = version(c, body.versaoId);
+    const aprovada = aprovacaoValida(c, v);
+    let base64 = v.base64;
+    let nome = v.nome;
+    let aviso;
+    if (!aprovada) {
+      nome = nomeComMarcaDagua(v.nome);
+      try {
+        const marcada = await aplicarMarcaDagua(v);
+        if (!marcada) throw new Error("Formato sem suporte.");
+        base64 = marcada.toString("base64");
+      } catch {
+        base64 = null;
+        aviso =
+          "Não foi possível aplicar a marca d’água neste formato. O arquivo não foi liberado para download.";
+      }
+    }
     return {
-      nome: v.nome,
-      base64: v.base64,
+      nome,
+      base64,
       hash: v.hash,
       segmentos: v.segmentos,
       extracao: v.extracao,
+      aprovada,
+      aviso,
     };
   }
   // Every mutation includes the revision read by the client. No stale approvals or silent overwrites.
@@ -179,6 +273,14 @@ export async function operar({ repo, user, acao, body, chamarModelo }) {
   if (acao === "anexar") {
     if (c.versoes.length >= 20)
       throw erro(400, "Limite do piloto: 20 versões por contrato.");
+    const anterior = c.versoes.at(-1);
+    let fechouDevolucao = false;
+    if (anterior?.devolucao?.aberta) {
+      anterior.devolucao.aberta = false;
+      anterior.devolucao.fechadaEm = now();
+      anterior.devolucao.fechadaPor = user.id;
+      fechouDevolucao = true;
+    }
     const doc = await extrair(body);
     if (c.versoes.some((v) => v.hash === doc.hash))
       throw erro(409, "Você já anexou este arquivo.");
@@ -188,8 +290,9 @@ export async function operar({ repo, user, acao, body, chamarModelo }) {
       numero: c.versoes.length + 1,
       tipo: "minuta",
       autor: user.id,
+      autorNome: user.nome,
       data: now(),
-      anteriorId: c.versoes.at(-1)?.id || null,
+      anteriorId: anterior?.id || null,
     });
     c.solicitacoes.forEach((s) => {
       if (s.status === "pendente") s.status = "superada";
@@ -198,6 +301,7 @@ export async function operar({ repo, user, acao, body, chamarModelo }) {
       versaoId: c.versoes.at(-1).id,
       hash: doc.hash,
       extracao: doc.extracao.status,
+      fechouDevolucao,
     });
   } else if (acao === "politica") {
     revisor(user);
@@ -275,6 +379,17 @@ export async function operar({ repo, user, acao, body, chamarModelo }) {
   } else if (acao === "revisar") {
     revisor(user);
     const comparison = c.comparacoes.find((x) => x.id === body.comparacaoId);
+    const candidata = c.versoes.find(
+      (v) => v.id === comparison?.candidataId,
+    );
+    if (
+      candidata?.autor === user.id &&
+      ["revisor", "aprovador"].includes(user.papel)
+    )
+      throw erro(
+        403,
+        "Você editou esta versão. Outra pessoa do Jurídico precisa revisá-la.",
+      );
     const change = comparison?.alteracoes.find(
       (x) => x.id === body.alteracaoId,
     );
@@ -289,7 +404,10 @@ export async function operar({ repo, user, acao, body, chamarModelo }) {
       );
     if (!["conferida", "ajustar", "encaminhar"].includes(body.decisao))
       throw erro(400, "Decisão inválida.");
-    const comentario = texto(body.comentario, 2000);
+    const comentario =
+      typeof body.comentario === "string" ? body.comentario.trim() : "";
+    if (comentario.length > 2000)
+      throw erro(400, "O comentário deve ter até 2000 caracteres.");
     Object.assign(change, {
       decisao: body.decisao,
       comentario,
@@ -297,6 +415,26 @@ export async function operar({ repo, user, acao, body, chamarModelo }) {
       revisadoPor: user.id,
       revisadoEm: now(),
     });
+    if (comentario || body.decisao === "ajustar") {
+      if (candidata.devolucao?.aberta) {
+        if (!candidata.devolucao.alteracaoIds.includes(change.id))
+          candidata.devolucao.alteracaoIds.push(change.id);
+      } else {
+        candidata.devolucao = {
+          aberta: true,
+          para: candidata.autor,
+          por: user.id,
+          em: now(),
+          alteracaoIds: [change.id],
+        };
+      }
+      registrar(state, user, c, "versao_devolvida", {
+        versaoId: candidata.id,
+        para: candidata.autor,
+        alteracaoId: change.id,
+        comentario,
+      });
+    }
     registrar(state, user, c, "alteracao_revisada", {
       comparacaoId: comparison.id,
       alteracaoId: change.id,
@@ -309,6 +447,15 @@ export async function operar({ repo, user, acao, body, chamarModelo }) {
     const v = version(c, body.versaoId),
       p = policy(c),
       day = now().slice(0, 10);
+    if (
+      v.autor === user.id &&
+      ["revisor", "aprovador"].includes(user.papel)
+    )
+      throw erro(
+        403,
+        "Você editou esta versão. Outra pessoa do Jurídico precisa revisá-la.",
+      );
+    if (v.devolucao?.aberta) throw erro(409, mensagemDevolucao(v));
     if (v.id !== c.versoes.at(-1)?.id || v.extracao.status !== "concluida")
       throw erro(
         409,
@@ -346,6 +493,21 @@ export async function operar({ repo, user, acao, body, chamarModelo }) {
       versaoId: v.id,
       hash: v.hash,
       politicaId: p.id,
+    });
+  } else if (acao === "responder") {
+    const v = version(c, body.versaoId);
+    if (v.autor !== user.id)
+      throw erro(403, "Só quem enviou esta versão pode responder à devolução.");
+    if (!v.devolucao?.aberta)
+      throw erro(409, "Não há devolução aberta para esta versão.");
+    const resposta = texto(body.resposta, 2000);
+    v.devolucao.aberta = false;
+    v.devolucao.resposta = resposta;
+    v.devolucao.respondidoEm = now();
+    v.devolucao.respondidoPor = user.id;
+    registrar(state, user, c, "devolucao_respondida", {
+      versaoId: v.id,
+      resposta,
     });
   } else if (acao === "aprovar") {
     if (user.papel !== "aprovador" || c.valor > user.limite)
@@ -461,6 +623,7 @@ const EXEMPLOS = [
     objeto: "Serviços de nuvem para o e-commerce",
     contraparte: "DataPonte Tecnologia (fictícia)",
     valor: 1200000,
+    autorVersao: "joao.prado",
     tituloOrientacao: "Orientação de contratação de nuvem (fictícia)",
     textoOrientacao:
       "Para contratos de nuvem da carteira Fornecedores TI, revisar limite de responsabilidade, prazo de notificação de incidentes e aviso de rescisão. Mudanças nessas condições exigem nova revisão do Jurídico. Aprovações são específicas por versão e arquivo.",
@@ -473,6 +636,7 @@ const EXEMPLOS = [
     objeto: "Campanha de Natal 2026",
     contraparte: "Faro Criativo Comunicação (fictícia)",
     valor: 380000,
+    autorVersao: "carla.mendes",
     tituloOrientacao: "Orientação para campanhas de marketing (fictícia)",
     textoOrientacao:
       "Para campanhas de marketing, confira o valor, o prazo e a aprovação das peças antes de seguir para aprovação final.",
@@ -485,6 +649,7 @@ const EXEMPLOS = [
     objeto: "Transporte de mercadorias para lojas do Sudeste",
     contraparte: "TransLeste Logística (fictícia)",
     valor: 640000,
+    autorVersao: "joao.prado",
     tituloOrientacao: "Orientação para transporte de mercadorias (fictícia)",
     textoOrientacao:
       "Para contratos de transporte, confira o prazo de entrega, a responsabilidade por avarias e o índice de reajuste.",
@@ -530,7 +695,8 @@ export async function carregarExemplo(repo, user) {
         id: id(),
         numero: versions.length + 1,
         tipo: "minuta",
-        autor: user.id,
+        autor: exemplo.autorVersao,
+        autorNome: nomeAutor({ autor: exemplo.autorVersao }),
         data: now(),
       });
     }

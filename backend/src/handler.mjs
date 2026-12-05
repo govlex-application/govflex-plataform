@@ -128,7 +128,7 @@ export async function handler(input) {
       );
     if (
       method === "POST" &&
-      /^\/api\/(criar|anexar|politica|comparar|revisar|solicitar|aprovar|revogar|encaminhar)$/.test(
+      /^\/api\/(criar|anexar|politica|comparar|revisar|solicitar|responder|aprovar|revogar|encaminhar)$/.test(
         path,
       )
     ) {
