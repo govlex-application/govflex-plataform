@@ -7,6 +7,7 @@ import { extrair, comparar } from "./documentos.mjs";
 import { hash } from "./repositorio.mjs";
 import { analisar } from "./revisao-ia.mjs";
 import { consultarCerebroWorkspace } from "./cerebro.mjs";
+import { conversarSobreContratos } from "./chat.mjs";
 const now = () => new Date().toISOString();
 const id = () => randomUUID();
 const MARCA_NAO_APROVADA = "VERSÃO NÃO APROVADA – não use para assinatura";
@@ -294,6 +295,68 @@ export async function operar({ repo, user, acao, body, chamarModelo }) {
     registrar(state, user, c, "contrato_criado");
     await gravar(repo, state, user);
     return summary(c);
+  }
+  if (acao === "chat") {
+    const mensagem = texto(body.mensagem, 1000);
+    if (body.historico !== undefined && !Array.isArray(body.historico))
+      throw erro(400, "Histórico do chat inválido.");
+    const contratoId =
+      typeof body.contratoId === "string" && body.contratoId.trim()
+        ? body.contratoId.trim()
+        : null;
+    const contratoEscopo = contratoId ? acessar(state, user, contratoId) : null;
+    const resultado = await conversarSobreContratos({
+      state,
+      user,
+      mensagem,
+      historico: body.historico || [],
+      contratoId: contratoEscopo?.id || null,
+      outrosContratos: EXEMPLOS.map(({ id: exId, contraparte, carteira }) => ({
+        id: exId,
+        contraparte,
+        carteira,
+      })),
+      chamarModelo,
+    });
+    const detalheEvento = {
+      chatId: resultado.id,
+      mensagem,
+      modo: resultado.modo,
+      bloqueadoPorAcesso: Boolean(resultado.bloqueadoPorAcesso),
+      contratosCitados: resultado.contratosCitados.map((x) => x.id),
+    };
+    let salvo = false;
+    for (let tentativa = 0; tentativa < 3; tentativa += 1) {
+      const atualState =
+        tentativa === 0 ? state : await repo.ler(user.organizacao);
+      const alvo = contratoEscopo
+        ? acessar(atualState, user, contratoEscopo.id)
+        : { id: null, carteira: user.carteiras[0] || "" };
+      registrar(atualState, user, alvo, "chat_contrato", detalheEvento);
+      if (
+        Buffer.byteLength(JSON.stringify(atualState)) > 40 * 1024 * 1024 ||
+        atualState.eventos.length > 10000
+      ) {
+        throw erro(
+          413,
+          "Limite de armazenamento do piloto. Exporte os dados antes de ampliar o uso.",
+        );
+      }
+      try {
+        await gravar(repo, atualState, user);
+        salvo = true;
+        break;
+      } catch (e) {
+        if (e.status !== 409) throw e;
+      }
+    }
+    if (!salvo) {
+      throw erro(
+        409,
+        "Outra pessoa alterou os dados durante a conversa. Tente novamente.",
+      );
+    }
+    return resultado;
   }
   const c = acessar(state, user, body.contratoId);
   if (acao === "documento") {

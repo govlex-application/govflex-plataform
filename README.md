@@ -103,6 +103,8 @@ O aplicativo verifica formato da saída da IA, referências e trechos literais. 
 
 Na pergunta livre da conferência de demonstração, referências a outro contrato são bloqueadas antes da IA (A5); se a resposta mencionar outro contrato, a explicação é descartada (A6).
 
+No workspace, o botão "Chat de IA" (`POST /api/chat`) abre uma conversa multi-turno sobre os contratos das carteiras autorizadas para a sessão. O servidor filtra os contratos antes de montar ferramentas, bloqueia referências a contratos ou carteiras sem acesso antes da chamada ao modelo e descarta respostas que mencionem contratos fora do escopo autorizado. As ferramentas do chat são somente leitura e não aprovam nem alteram arquivos.
+
 ## Ambiente corporativo
 
 DEMO_MODE=false desativa os perfis simulados. A API recusa acesso até configurar o provedor de identidade:
@@ -141,6 +143,7 @@ Os testes cobrem comparação, DOCX, extração insuficiente, segregação, revo
 
 - backend/src/workspace.mjs: contratos, revisão e regras de aprovação.
 - backend/src/cerebro.mjs: camada de contexto COGFRA e agente de consulta sobre o workspace real.
+- backend/src/chat.mjs: chat de IA multi-turno sobre contratos com isolamento por organização e carteira.
 - backend/src/documentos.mjs e extracao-worker.mjs: extração e comparação.
 - backend/src/revisao-ia.mjs: contexto, prompt e validação da saída.
 - backend/src/auth.mjs: sessões de demo e JWT corporativo.

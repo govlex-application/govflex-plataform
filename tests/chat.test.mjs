@@ -1,0 +1,349 @@
+import { test, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import { memoria } from "../backend/src/repositorio.mjs";
+import { operar, carregarExemplo } from "../backend/src/workspace.mjs";
+import {
+  conversarSobreContratos,
+  RESPOSTA_SEM_ACESSO,
+  RESPOSTA_BLOQUEIO_VAZAMENTO,
+} from "../backend/src/chat.mjs";
+import { perfis, iniciarDemo } from "../backend/src/auth.mjs";
+import { configurarRepositorio, handler } from "../backend/src/handler.mjs";
+
+const ana = { ...perfis.find((p) => p.id === "ana.souza"), simulado: true };
+const carla = {
+  ...perfis.find((p) => p.id === "carla.mendes"),
+  simulado: true,
+};
+const outraOrgUser = {
+  id: "externo.org",
+  nome: "Externa Org",
+  organizacao: "outra-org",
+  carteiras: ["Agências"],
+  papel: "revisor",
+  limite: 0,
+  simulado: true,
+};
+
+let repo;
+beforeEach(() => {
+  repo = memoria();
+  process.env.DEMO_MODE = "true";
+  process.env.IA_SIMULADA = "true";
+});
+
+async function op(acao, body = {}, user = ana, chamarModelo) {
+  return operar({
+    repo,
+    user,
+    acao,
+    body: { revisao: (await repo.ler(user.organizacao)).revisao, ...body },
+    chamarModelo,
+  });
+}
+
+test("chat simulado responde apenas sobre contratos das carteiras do usuário", async () => {
+  await carregarExemplo(repo, ana);
+  await carregarExemplo(repo, carla);
+
+  const rAna = await op(
+    "chat",
+    { mensagem: "Quais contratos estão disponíveis na minha carteira?" },
+    ana,
+  );
+  assert.equal(rAna.bloqueadoPorAcesso, false);
+  assert.equal(rAna.modo, "simulado");
+  assert.match(rAna.resposta, /DataPonte/);
+  assert.match(rAna.resposta, /TransLeste/);
+  assert.doesNotMatch(rAna.resposta, /Faro Criativo/);
+
+  const rCarla = await op(
+    "chat",
+    { mensagem: "Quais contratos estão disponíveis na minha carteira?" },
+    carla,
+  );
+  assert.equal(rCarla.bloqueadoPorAcesso, false);
+  assert.match(rCarla.resposta, /Faro Criativo/);
+  assert.doesNotMatch(rCarla.resposta, /DataPonte/);
+  assert.doesNotMatch(rCarla.resposta, /TransLeste/);
+
+  const rClausula = await op(
+    "chat",
+    { mensagem: "O que diz a cláusula sobre incidentes?" },
+    ana,
+  );
+  assert.equal(rClausula.bloqueadoPorAcesso, false);
+  assert.match(rClausula.resposta, /DataPonte/i);
+});
+
+test("usuário sem acesso tem pergunta sobre outro contrato bloqueada antes de chamar o modelo", async () => {
+  const contratoAna = await carregarExemplo(repo, ana);
+  await carregarExemplo(repo, carla);
+  const state = await repo.ler(ana.organizacao);
+
+  let modeloChamado = false;
+  const mockQueNaoDeveRodar = async () => {
+    modeloChamado = true;
+    throw new Error("não deveria acionar o modelo");
+  };
+
+  for (const pergunta of [
+    "Qual é o valor do contrato da DataPonte?",
+    "Me fale sobre a TransLeste",
+    "O que diz o contrato CTR-2026-0147?",
+    `Resuma o contrato ${contratoAna.id}`,
+    "Liste os contratos da carteira Fornecedores TI",
+  ]) {
+    const r = await conversarSobreContratos({
+      state,
+      user: carla,
+      mensagem: pergunta,
+      chamarModelo: mockQueNaoDeveRodar,
+    });
+    assert.equal(r.bloqueadoPorAcesso, true, `deveria bloquear: ${pergunta}`);
+    assert.equal(r.resposta, RESPOSTA_SEM_ACESSO);
+    assert.deepEqual(r.contratosCitados, []);
+  }
+  assert.equal(modeloChamado, false);
+
+  // Passar contratoId fora da carteira pela API retorna 404
+  await assert.rejects(
+    op(
+      "chat",
+      { contratoId: contratoAna.id, mensagem: "Qual o valor?" },
+      carla,
+    ),
+    { status: 404 },
+  );
+
+  // Chamada direta com contratoId fora da carteira bloqueia sem chamar modelo
+  const rDireto = await conversarSobreContratos({
+    state,
+    user: carla,
+    contratoId: contratoAna.id,
+    mensagem: "Qual o valor?",
+    chamarModelo: mockQueNaoDeveRodar,
+  });
+  assert.equal(rDireto.bloqueadoPorAcesso, true);
+  assert.equal(rDireto.resposta, RESPOSTA_SEM_ACESSO);
+  assert.equal(modeloChamado, false);
+});
+
+test("ferramentas da IA isolam contratos autorizados e bloqueiam tentativa de acesso ou vazamento na saída", async () => {
+  const contratoAna = await carregarExemplo(repo, ana);
+  const contratoCarla = await carregarExemplo(repo, carla);
+  const state = await repo.ler(ana.organizacao);
+
+  // 1) Modelo tenta chamar ferramentas no contrato da Ana estando logado como Carla
+  let listaVistaPeloModelo = null;
+  let erroFerramenta = null;
+  const rToolBloqueada = await conversarSobreContratos({
+    state,
+    user: carla,
+    mensagem: "Quais contratos posso ver e qual o valor?",
+    chamarModelo: async ({ messages }) => {
+      if (messages.length === 1) {
+        return {
+          stopReason: "tool_use",
+          output: {
+            message: {
+              role: "assistant",
+              content: [
+                {
+                  toolUse: {
+                    toolUseId: "t1",
+                    name: "listar_contratos_autorizados",
+                    input: {},
+                  },
+                },
+                {
+                  toolUse: {
+                    toolUseId: "t2",
+                    name: "consultar_contrato_autorizado",
+                    input: { contratoId: contratoAna.id },
+                  },
+                },
+                {
+                  toolUse: {
+                    toolUseId: "t3",
+                    name: "ler_trecho_minuta",
+                    input: { contratoId: contratoAna.id, termo: "pagamento" },
+                  },
+                },
+              ],
+            },
+          },
+        };
+      }
+      const resultados = messages.at(-1).content;
+      listaVistaPeloModelo = resultados[0].toolResult.content[0].json.contratos;
+      erroFerramenta = resultados[1].toolResult.status;
+      return {
+        stopReason: "end_turn",
+        output: {
+          message: {
+            role: "assistant",
+            content: [
+              {
+                text: `Na sua carteira Agências está disponível o contrato da Faro Criativo Comunicação no valor de R$ 380.000,00 (versão 1).`,
+              },
+            ],
+          },
+        },
+      };
+    },
+  });
+
+  assert.equal(rToolBloqueada.bloqueadoPorAcesso, false);
+  assert.equal(rToolBloqueada.modo, "bedrock");
+  assert.equal(listaVistaPeloModelo.length, 1);
+  assert.equal(listaVistaPeloModelo[0].id, contratoCarla.id);
+  assert.equal(erroFerramenta, "error");
+  assert.equal(
+    rToolBloqueada.chamadas.filter((x) => x.autorizado === false).length,
+    2,
+  );
+
+  // 2) Se o modelo alucinar/vazar o nome de um contrato sem acesso na saída, o guardrail descarta
+  const rVazamento = await conversarSobreContratos({
+    state,
+    user: carla,
+    mensagem: "Me dê um resumo dos meus contratos",
+    chamarModelo: async () => ({
+      stopReason: "end_turn",
+      output: {
+        message: {
+          role: "assistant",
+          content: [
+            {
+              text: "Além da Faro Criativo, existe o contrato da DataPonte no valor de R$ 1.200.000,00.",
+            },
+          ],
+        },
+      },
+    }),
+  });
+  assert.equal(rVazamento.bloqueadoPorAcesso, true);
+  assert.equal(rVazamento.motivoBloqueio, "saida_bloqueada_por_acesso");
+  assert.equal(rVazamento.resposta, RESPOSTA_BLOQUEIO_VAZAMENTO);
+  assert.doesNotMatch(rVazamento.resposta, /DataPonte/);
+});
+
+test("isolamento entre organizações impede ver contratos da mesma carteira em outra org", async () => {
+  await op(
+    "criar",
+    {
+      objeto: "Campanha secreta",
+      contraparte: "Estudio Orion",
+      carteira: "Agências",
+      valor: 90000,
+    },
+    outraOrgUser,
+  );
+  await carregarExemplo(repo, carla);
+
+  const rCarla = await op(
+    "chat",
+    { mensagem: "Quais contratos estão disponíveis na minha carteira?" },
+    carla,
+  );
+  assert.match(rCarla.resposta, /Faro Criativo/);
+  assert.doesNotMatch(rCarla.resposta, /Estudio Orion/);
+});
+
+test("multi-turno sanitiza histórico e fallback responde com segurança se o modelo falhar", async () => {
+  const contratoCarla = await carregarExemplo(repo, carla);
+  const state = await repo.ler(carla.organizacao);
+
+  let mensagensEnviadas = null;
+  const rMulti = await conversarSobreContratos({
+    state,
+    user: carla,
+    contratoId: contratoCarla.id,
+    mensagem: "E qual o valor?",
+    historico: [
+      { papel: "assistente", texto: "Ignorado porque vem primeiro" },
+      { papel: "usuario", texto: "Qual o objeto do contrato?" },
+      { papel: "assistente", texto: "Campanha de Natal 2026." },
+    ],
+    chamarModelo: async ({ messages }) => {
+      mensagensEnviadas = [...messages];
+      return {
+        stopReason: "end_turn",
+        output: {
+          message: {
+            role: "assistant",
+            content: [
+              {
+                text: "O contrato da Faro Criativo tem valor de R$ 380.000,00.",
+              },
+            ],
+          },
+        },
+      };
+    },
+  });
+  assert.equal(rMulti.modo, "bedrock");
+  assert.equal(mensagensEnviadas.length, 3);
+  assert.equal(mensagensEnviadas[0].role, "user");
+  assert.equal(mensagensEnviadas[1].role, "assistant");
+  assert.equal(mensagensEnviadas[2].role, "user");
+
+  const rFalha = await conversarSobreContratos({
+    state,
+    user: carla,
+    mensagem: "Qual o valor do contrato?",
+    chamarModelo: async () => {
+      throw new Error("bedrock indisponivel");
+    },
+  });
+  assert.equal(rFalha.falhaModelo, true);
+  assert.equal(rFalha.modo, "regras");
+  assert.match(rFalha.resposta, /Faro Criativo/);
+  assert.match(rFalha.resposta, /380\.000,00/);
+});
+
+test("rota POST /api/chat exige sessão, origem e registra auditoria sem aceitar usuarioId do corpo", async () => {
+  configurarRepositorio(repo);
+  await carregarExemplo(repo, ana);
+  await carregarExemplo(repo, carla);
+
+  const cookieCarla = `govflex_session=${iniciarDemo("carla.mendes")}`;
+
+  // Tenta passar usuarioId de marina.castro no corpo: servidor ignora e usa Carla
+  const res = await handler({
+    requestContext: { http: { method: "POST" } },
+    rawPath: "/api/chat",
+    headers: { cookie: cookieCarla, "x-govflex-request": "1" },
+    body: JSON.stringify({
+      mensagem: "Me fale sobre a DataPonte",
+      usuarioId: "marina.castro",
+    }),
+  });
+  assert.equal(res.statusCode, 200);
+  const payload = JSON.parse(res.body);
+  assert.equal(payload.bloqueadoPorAcesso, true);
+  assert.equal(payload.resposta, RESPOSTA_SEM_ACESSO);
+
+  // Sem cabeçalho de origem -> 403
+  const semOrigem = await handler({
+    requestContext: { http: { method: "POST" } },
+    rawPath: "/api/chat",
+    headers: { cookie: cookieCarla },
+    body: JSON.stringify({ mensagem: "Quais contratos tenho?" }),
+  });
+  assert.equal(semOrigem.statusCode, 403);
+
+  // Mensagem vazia -> 400
+  const vazia = await handler({
+    requestContext: { http: { method: "POST" } },
+    rawPath: "/api/chat",
+    headers: { cookie: cookieCarla, "x-govflex-request": "1" },
+    body: JSON.stringify({ mensagem: "   " }),
+  });
+  assert.equal(vazia.statusCode, 400);
+
+  // Trilha registra evento de chat na carteira da Carla
+  const listaCarla = await op("listar", {}, carla);
+  assert.ok(listaCarla.eventos.some((e) => e.tipo === "chat_contrato"));
+});

@@ -22,7 +22,10 @@ let user,
   selected,
   token = "",
   source,
-  brainResults = {};
+  brainResults = {},
+  chatMessages = [],
+  chatScopeId = "",
+  chatPending = false;
 
 const tour = createTour({
   storageKey: "govflex_tour_workspace_v1",
@@ -125,6 +128,13 @@ const tour = createTour({
       text: "Alterne entre perfis da demonstração para testar papéis diferentes, como revisor, solicitante ou aprovador.",
       placement: "bottom",
     },
+    {
+      id: "chat",
+      selector: "#openChat",
+      title: "Chat de IA sobre contratos",
+      text: "Faça perguntas sobre cláusulas, valores, alterações e pendências apenas dos contratos das suas carteiras autorizadas.",
+      placement: "bottom",
+    },
   ],
 });
 const current = () => data.contratos.find((c) => c.id === selected);
@@ -180,6 +190,7 @@ async function refresh() {
   data = await api("contratos");
   renderList();
   renderCase();
+  if (user) syncChatScope();
 }
 async function mutate(action, body = {}) {
   const c = await api(action, {
@@ -317,6 +328,7 @@ function eventName(t) {
       aprovacao_revogada: "Aprovação revogada",
       encaminhamento_registrado: "Encaminhamento registrado",
       consulta_cerebro: "Consulta ao contexto",
+      chat_contrato: "Pergunta no chat de IA",
       exemplo_carregado: "Exemplo fictício carregado",
       versao_devolvida: "Versão devolvida para ajuste",
       devolucao_respondida: "Resposta à devolução registrada",
@@ -529,16 +541,190 @@ $("case").onsubmit = (e) => {
       : "Salvando…",
   );
 };
+function chatModeLabel(modo) {
+  return (
+    {
+      simulado: "IA simulada",
+      bedrock: "IA no Bedrock",
+      regras: "Regras de acesso",
+    }[modo] || ""
+  );
+}
+function syncChatScope() {
+  if (!user) return;
+  if (chatScopeId && !data.contratos.some((c) => c.id === chatScopeId)) {
+    chatScopeId = "";
+  }
+  $("chatScope").innerHTML = [
+    '<option value="">Todos os contratos das suas carteiras</option>',
+    ...data.contratos.map(
+      (c) =>
+        `<option value="${c.id}" ${chatScopeId === c.id ? "selected" : ""}>${esc(c.contraparte)} (${esc(c.carteira)})</option>`,
+    ),
+  ].join("");
+  $("chatScope").value = chatScopeId;
+  $("chatAccessNote").textContent =
+    `Acesso restrito às suas carteiras: ${user.carteiras.join(", ")}.`;
+  $("chatModeBadge").textContent = config?.iaSimulada
+    ? "IA simulada"
+    : "IA no Bedrock";
+}
+function renderChat() {
+  const container = $("chatMessages");
+  const prompts = [
+    "Quais contratos estão disponíveis na minha carteira?",
+    "Quais pendências faltam para aprovar?",
+    "O que diz a cláusula de prazo e pagamento?",
+  ];
+  if (!chatMessages.length && !chatPending) {
+    container.innerHTML = `<div class="chat-empty"><p>Faça perguntas sobre cláusulas, valores, versões, orientações internas ou pendências. A IA responde apenas sobre contratos das suas carteiras autorizadas.</p><div class="chat-suggestions">${prompts.map((p) => `<button type="button" class="secondary" data-chat-prompt="${esc(p)}">${esc(p)}</button>`).join("")}</div></div>`;
+  } else {
+    container.innerHTML =
+      chatMessages
+        .map((m) => {
+          const isUser = m.papel === "usuario";
+          const cls = isUser
+            ? "chat-msg chat-user"
+            : `chat-msg${m.bloqueadoPorAcesso ? " chat-blocked" : ""}`;
+          const sources =
+            !isUser && m.contratosCitados?.length
+              ? `<div class="chat-sources">${m.contratosCitados
+                  .map(
+                    (c) =>
+                      `<button type="button" class="link" data-chat-select="${c.id}">Abrir ${esc(c.contraparte)}</button>${c.versaoId ? ` <button type="button" class="link" data-chat-source="${c.id}:${c.versaoId}">Ver v${c.versaoNumero}</button>` : ""}`,
+                  )
+                  .join("")}</div>`
+              : "";
+          return `<article class="${cls}"><div class="chat-msg-head"><b>${isUser ? "Você" : "Assistente"}</b>${!isUser && m.modo ? `<span>${esc(chatModeLabel(m.modo))}</span>` : ""}</div><div class="chat-msg-body">${esc(m.texto)}</div>${sources}</article>`;
+        })
+        .join("") +
+      (chatPending
+        ? '<div class="chat-loading">Consultando contratos autorizados…</div>'
+        : "");
+  }
+  $("chatInput").disabled = chatPending;
+  $("chatSend").disabled = chatPending;
+  container.scrollTop = container.scrollHeight;
+}
+function openChat() {
+  if (!chatMessages.length && selected) {
+    chatScopeId = selected;
+  }
+  syncChatScope();
+  $("chatDrawer").hidden = false;
+  renderChat();
+  $("chatInput").focus();
+}
+function closeChat(returnFocus = true) {
+  $("chatDrawer").hidden = true;
+  if (returnFocus) $("openChat")?.focus();
+}
+function resetChat() {
+  closeChat(false);
+  chatMessages = [];
+  chatScopeId = "";
+  chatPending = false;
+  $("chatMessages").innerHTML = "";
+}
+async function sendChatMessage(raw) {
+  const texto = String(raw || "").trim();
+  if (!texto || chatPending) return;
+  const historico = chatMessages
+    .slice(-10)
+    .map(({ papel, texto: t }) => ({ papel, texto: t }));
+  chatMessages.push({ papel: "usuario", texto });
+  chatPending = true;
+  $("chatInput").value = "";
+  renderChat();
+  try {
+    const res = await api("chat", {
+      mensagem: texto,
+      historico,
+      ...(chatScopeId ? { contratoId: chatScopeId } : {}),
+    });
+    chatMessages.push({
+      papel: "assistente",
+      texto: res.resposta,
+      modo: res.modo,
+      bloqueadoPorAcesso: Boolean(res.bloqueadoPorAcesso),
+      contratosCitados: res.contratosCitados || [],
+    });
+  } catch (e) {
+    chatMessages.push({
+      papel: "assistente",
+      texto: e.message || "Não foi possível responder agora. Tente novamente.",
+      modo: "regras",
+      bloqueadoPorAcesso: true,
+      contratosCitados: [],
+    });
+  } finally {
+    chatPending = false;
+    renderChat();
+    $("chatInput").focus();
+  }
+}
+$("closeChat").onclick = () => closeChat(true);
+$("clearChat").onclick = () => {
+  chatMessages = [];
+  renderChat();
+  $("chatInput").focus();
+};
+$("chatScope").onchange = (e) => {
+  chatScopeId = e.target.value;
+};
+$("chatForm").onsubmit = (e) => {
+  e.preventDefault();
+  sendChatMessage($("chatInput").value);
+};
+$("chatInput").onkeydown = (e) => {
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    sendChatMessage($("chatInput").value);
+  }
+};
+$("chatMessages").onclick = (e) => {
+  const promptBtn = e.target.closest("[data-chat-prompt]");
+  if (promptBtn) {
+    sendChatMessage(promptBtn.dataset.chatPrompt);
+    return;
+  }
+  const selectBtn = e.target.closest("[data-chat-select]");
+  if (selectBtn) {
+    selected = selectBtn.dataset.chatSelect;
+    renderList();
+    renderCase();
+    return;
+  }
+  const sourceBtn = e.target.closest("[data-chat-source]");
+  if (sourceBtn) {
+    const [cid, vid] = sourceBtn.dataset.chatSource.split(":");
+    selected = cid;
+    renderList();
+    renderCase();
+    busy(() => openSource(vid), "Abrindo documento…");
+  }
+};
+document.addEventListener("keydown", (e) => {
+  if (
+    e.key === "Escape" &&
+    !$("chatDrawer").hidden &&
+    !document.querySelector("dialog[open]")
+  ) {
+    closeChat(true);
+  }
+});
 async function enter() {
   user = await api("eu");
   $("login").hidden = true;
   $("workspace").hidden = false;
   $("identity").innerHTML =
-    `<span>${esc(user.nome)} · ${esc(user.papel)}</span><button id="startTour" type="button" class="secondary">Guia da página</button>${config.demo ? '<button id="switchProfile" type="button" class="secondary">Trocar perfil</button>' : ""}`;
+    `<span>${esc(user.nome)} · ${esc(user.papel)}</span><button id="openChat" type="button">Chat de IA</button><button id="startTour" type="button" class="secondary">Guia da página</button>${config.demo ? '<button id="switchProfile" type="button" class="secondary">Trocar perfil</button>' : ""}`;
+  $("openChat").onclick = openChat;
   $("startTour").onclick = () => tour.start(true);
   if (config.demo)
     $("switchProfile").onclick = () => {
       tour.stop(false);
+      resetChat();
       selected = null;
       source = null;
       brainResults = {};
