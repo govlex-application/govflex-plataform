@@ -90,32 +90,11 @@ export async function handler(input) {
     if (path === "/api/eu" && method === "GET") return resposta(200, user);
     if (path.startsWith("/api/demo/")) {
       if (!modoDemo()) throw erro(404, "Demonstração desativada.");
-      // Demo identity also comes from the session. Restrict legacy raw sources to known evidence.
+      // A identidade da demo também vem da sessão. O acesso por perfil é conferido em demo.mjs.
       const query = {
         ...(event.queryStringParameters || {}),
         usuarioId: user.id,
       };
-      if (path.endsWith("/fonte")) {
-        const { consultarContrato } = await import("./camada.mjs");
-        const { fontesEmMemoria } = await import("./fontes.mjs");
-        const fontes = fontesEmMemoria(
-          new URL("../../fontes", import.meta.url).pathname,
-        );
-        const r = await consultarContrato({
-          fontes,
-          usuarioId: user.id,
-          contratoId: "CTR-2026-0147",
-        });
-        if (!r.evidencias.some((e) => e.chave === query.chave))
-          throw erro(403, "Fonte fora do contexto autorizado.");
-      }
-      if (
-        path.endsWith("/trilha") &&
-        !user.carteiras.includes("Fornecedores TI")
-      )
-        throw erro(403, "Sem acesso à trilha desta carteira.");
-      if (method === "POST" && !["revisor", "aprovador"].includes(user.papel))
-        throw erro(403, "Perfil sem permissão para alterar a demonstração.");
       return demoHandler({
         ...event,
         rawPath: path.replace("/api/demo/", "/api/"),
@@ -149,7 +128,7 @@ export async function handler(input) {
       );
     if (
       method === "POST" &&
-      /^\/api\/(criar|anexar|politica|comparar|revisar|solicitar|aprovar|revogar|encaminhar)$/.test(
+      /^\/api\/(criar|anexar|politica|comparar|revisar|solicitar|responder|aprovar|revogar|encaminhar)$/.test(
         path,
       )
     ) {

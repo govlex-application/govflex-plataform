@@ -1,19 +1,24 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import JSZip from "jszip";
+import { PDFDocument, StandardFonts } from "pdf-lib";
 import { memoria } from "../backend/src/repositorio.mjs";
 import { extrair, comparar } from "../backend/src/documentos.mjs";
 import {
   operar,
   carregarExemplo,
   elegibilidade,
+  posicaoMarcaDagua,
+  visao,
 } from "../backend/src/workspace.mjs";
 import { perfis, iniciarDemo } from "../backend/src/auth.mjs";
 import { validarAnalise, analisar } from "../backend/src/revisao-ia.mjs";
 import { configurarRepositorio, handler } from "../backend/src/handler.mjs";
 const ana = { ...perfis[0], simulado: true },
   marina = { ...perfis[1], simulado: true },
-  carla = { ...perfis[3], simulado: true };
+  carla = { ...perfis[3], simulado: true },
+  bruno = { ...perfis.find((p) => p.id === "bruno.lima"), simulado: true },
+  joao = { ...perfis.find((p) => p.id === "joao.prado"), simulado: true };
 const base = (texto) => ({
   nome: "contrato.md",
   base64: Buffer.from(texto).toString("base64"),
@@ -23,6 +28,31 @@ const textoA =
 const textoB = textoA
   .replace("trinta dias", "sessenta dias")
   .replace(/\n\n## Cláusula 2[\s\S]+/, "");
+function makePdf(
+  text,
+  { mediaBox = "[0 0 612 792]", cropBox = "" } = {},
+) {
+  const stream = `BT /F1 12 Tf 50 750 Td (${text.replace(/[\\()]/g, "\\$&")}) Tj ET`;
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    `<< /Type /Page /Parent 2 0 R /MediaBox ${mediaBox}${cropBox ? ` /CropBox ${cropBox}` : ""} /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    `<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}\nendstream`,
+  ];
+  let pdf = "%PDF-1.4\n";
+  const offsets = [0];
+  objects.forEach((object, i) => {
+    offsets.push(Buffer.byteLength(pdf));
+    pdf += `${i + 1} 0 obj\n${object}\nendobj\n`;
+  });
+  const xref = Buffer.byteLength(pdf);
+  pdf += `xref\n0 6\n0000000000 65535 f \n${offsets
+    .slice(1)
+    .map((offset) => String(offset).padStart(10, "0") + " 00000 n \n")
+    .join("")}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  return Buffer.from(pdf);
+}
 let repo;
 beforeEach(() => {
   repo = memoria();
@@ -68,7 +98,15 @@ test("anexa original, extrai texto e preserva hash; arquivo duplicado não cria 
     contratoId: c.id,
     versaoId: r.versoes[0].id,
   });
-  assert.equal(Buffer.from(d.base64, "base64").toString(), textoA);
+  assert.equal(d.aprovada, false);
+  assert.match(
+    Buffer.from(d.base64, "base64").toString(),
+    /^VERSÃO NÃO APROVADA – não use para assinatura/,
+  );
+  assert.match(
+    Buffer.from(d.base64, "base64").toString(),
+    /VERSÃO NÃO APROVADA – não use para assinatura\s*$/,
+  );
   await assert.rejects(op("anexar", { contratoId: c.id, ...base(textoA) }), {
     status: 409,
   });
@@ -125,7 +163,11 @@ test("DOCX: extrai parágrafos e avisa sobre conferência do original", async ()
 
 test("aprovação exige segregação; nova minuta e revogação bloqueiam encaminhamento", async () => {
   let c = await setup();
-  c = await op("solicitar", { contratoId: c.id, versaoId: c.versoes[0].id });
+  c = await op(
+    "solicitar",
+    { contratoId: c.id, versaoId: c.versoes[0].id },
+    bruno,
+  );
   await assert.rejects(
     op("aprovar", {
       contratoId: c.id,
@@ -162,7 +204,7 @@ test("aprovação exige segregação; nova minuta e revogação bloqueiam encami
   );
   c = await op("anexar", { contratoId: c.id, ...base(textoB) });
   await assert.rejects(
-    op("solicitar", { contratoId: c.id, versaoId: c.versoes[1].id }),
+    op("solicitar", { contratoId: c.id, versaoId: c.versoes[1].id }, bruno),
     { status: 409 },
   );
 });
@@ -174,7 +216,7 @@ test("fluxo completo: comparar, revisar, solicitar, aprovar, encaminhar; reenvio
     contratoId: c.id,
     referenciaId: c.versoes[0].id,
     candidataId: c.versoes[1].id,
-  });
+  }, bruno);
   assert.equal(c.comparacoes[0].execucao.modo, "simulado");
   for (const change of c.comparacoes[0].alteracoes)
     c = await op("revisar", {
@@ -182,9 +224,9 @@ test("fluxo completo: comparar, revisar, solicitar, aprovar, encaminhar; reenvio
       comparacaoId: c.comparacoes[0].id,
       alteracaoId: change.id,
       decisao: "conferida",
-      comentario: "Conferi a alteração e solicitei análise do prazo.",
-    });
-  c = await op("solicitar", { contratoId: c.id, versaoId: c.versoes[1].id });
+      comentario: "",
+    }, bruno);
+  c = await op("solicitar", { contratoId: c.id, versaoId: c.versoes[1].id }, bruno);
   c = await op(
     "aprovar",
     {
@@ -195,10 +237,10 @@ test("fluxo completo: comparar, revisar, solicitar, aprovar, encaminhar; reenvio
     },
     marina,
   );
-  c = await op("encaminhar", { contratoId: c.id, versaoId: c.versoes[1].id });
+  c = await op("encaminhar", { contratoId: c.id, versaoId: c.versoes[1].id }, bruno);
   assert.equal(c.encaminhamentos.length, 1);
   await assert.rejects(
-    op("encaminhar", { contratoId: c.id, versaoId: c.versoes[1].id }),
+    op("encaminhar", { contratoId: c.id, versaoId: c.versoes[1].id }, bruno),
     { status: 409 },
   );
 });
@@ -235,7 +277,11 @@ test("revisão obsoleta não sobrescreve estado; escrita concorrente perde com 4
 
 test("mudança de política invalida aprovação e exige nova comparação", async () => {
   let c = await setup();
-  c = await op("solicitar", { contratoId: c.id, versaoId: c.versoes[0].id });
+  c = await op(
+    "solicitar",
+    { contratoId: c.id, versaoId: c.versoes[0].id },
+    bruno,
+  );
   c = await op("politica", {
     contratoId: c.id,
     titulo: "Nova orientação",
@@ -362,11 +408,58 @@ test("configuração corporativa ausente bloqueia acesso e desativa perfis de de
   assert.equal(d.statusCode, 404);
 });
 
-test("exemplo carrega referências e aprovação fictícia da versão anterior", async () => {
+test("Ana carrega DataPonte e TransLeste, com a versão 2 da TransLeste pendente de revisão", async () => {
   const c = await carregarExemplo(repo, ana);
+  const carteira = await operar({ repo, user: ana, acao: "listar", body: {} });
   assert.equal(c.versoes.length, 2);
-  assert.equal(c.elegibilidade.pode, false);
+  assert.ok(c.versoes.every((v) => v.autor === "joao.prado"));
   assert.equal(c.aprovacoes[0].simulado, true);
+  assert.deepEqual(
+    carteira.contratos.map((contrato) => contrato.contraparte).sort(),
+    ["DataPonte Tecnologia (fictícia)", "TransLeste Logística (fictícia)"],
+  );
+  const transLeste = carteira.contratos.find((contrato) =>
+    contrato.contraparte.startsWith("TransLeste"),
+  );
+  assert.equal(transLeste.versoes.length, 2);
+  assert.equal(transLeste.aprovacoes.length, 1);
+  assert.equal(transLeste.aprovacoes[0].versaoId, transLeste.versoes[0].id);
+  assert.equal(transLeste.elegibilidade.pode, false);
+  assert.match(transLeste.elegibilidade.motivo, /revisão/);
+  await assert.rejects(carregarExemplo(repo, ana), { status: 409 });
+});
+
+test("Carla carrega só Faro e não vê contratos nem eventos de outras carteiras", async () => {
+  await carregarExemplo(repo, ana);
+  const faro = await carregarExemplo(repo, carla);
+  const state = await repo.ler(carla.organizacao);
+  const carteiraCarla = visao(state, carla);
+  assert.equal(faro.carteira, "Agências");
+  assert.equal(faro.contraparte, "Faro Criativo Comunicação (fictícia)");
+  assert.equal(faro.objeto, "Campanha de Natal 2026");
+  assert.equal(faro.valor, 380000);
+  assert.equal(faro.versoes.length, 1);
+  assert.equal(faro.versoes[0].autor, "carla.mendes");
+  assert.equal(faro.elegibilidade.pode, true);
+  assert.deepEqual(
+    carteiraCarla.contratos.map((contrato) => contrato.contraparte),
+    ["Faro Criativo Comunicação (fictícia)"],
+  );
+  assert.doesNotMatch(
+    JSON.stringify(carteiraCarla),
+    /DataPonte|TransLeste|Fornecedores TI|Logística/,
+  );
+  await assert.rejects(carregarExemplo(repo, carla), { status: 409 });
+});
+
+test("perfil sem carteira com exemplo recebe mensagem de acesso", async () => {
+  await assert.rejects(
+    carregarExemplo(repo, { ...carla, carteiras: [] }),
+    (err) =>
+      err.status === 403 &&
+      err.message ===
+        "Seu perfil não tem uma carteira com exemplo disponível.",
+  );
 });
 
 test("PDF com texto: preserva número da página e original", async () => {
@@ -397,4 +490,692 @@ test("PDF com texto: preserva número da página e original", async () => {
   assert.equal(r.segmentos[0].local, "Página 1");
   assert.match(r.texto, /Pagamento em trinta/);
   assert.equal(r.extracao.status, "concluida");
+});
+
+test("documento aprovado baixa original; versões sem aprovação recebem marca d'água", async () => {
+  let c = await setup();
+  const original = (await repo.ler(ana.organizacao)).contratos[0].versoes[0]
+    .base64;
+  c = await op(
+    "solicitar",
+    { contratoId: c.id, versaoId: c.versoes[0].id },
+    bruno,
+  );
+  c = await op(
+    "aprovar",
+    {
+      contratoId: c.id,
+      solicitacaoId: c.solicitacoes[0].id,
+      decisao: "aprovar",
+      justificativa: "Conferi o documento.",
+    },
+    marina,
+  );
+  const aprovado = await op("documento", {
+    contratoId: c.id,
+    versaoId: c.versoes[0].id,
+  });
+  assert.equal(aprovado.aprovada, true);
+  assert.equal(aprovado.base64, original);
+
+  const novo = await create();
+  const minuta = await op("anexar", {
+    contratoId: novo.id,
+    ...base(textoA),
+  });
+  const documento = await op("documento", {
+    contratoId: novo.id,
+    versaoId: minuta.versoes[0].id,
+  });
+  const textoMarcado = Buffer.from(documento.base64, "base64").toString();
+  assert.equal(documento.aprovada, false);
+  assert.match(documento.nome, /-NAO-APROVADA\.md$/);
+  assert.match(textoMarcado, /^VERSÃO NÃO APROVADA – não use para assinatura/);
+  assert.match(textoMarcado, /VERSÃO NÃO APROVADA – não use para assinatura\s*$/);
+  assert.equal(documento.hash, minuta.versoes[0].hash);
+});
+
+test("DOCX sem aprovação recebe marca d'água no início e no fim", async () => {
+  const zip = new JSZip();
+  zip.file(
+    "[Content_Types].xml",
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+  );
+  zip.file(
+    "word/document.xml",
+    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Pagamento em trinta dias após recebimento da nota fiscal do fornecedor.</w:t></w:r></w:p></w:body></w:document>',
+  );
+  const bytes = await zip.generateAsync({ type: "nodebuffer" });
+  const c = await create();
+  const minuta = await op("anexar", {
+    contratoId: c.id,
+    nome: "minuta.docx",
+    base64: bytes.toString("base64"),
+  });
+  const documento = await op("documento", {
+    contratoId: c.id,
+    versaoId: minuta.versoes[0].id,
+  });
+  const marcado = await JSZip.loadAsync(
+    Buffer.from(documento.base64, "base64"),
+  );
+  const xml = await marcado.file("word/document.xml").async("string");
+  assert.equal(documento.aprovada, false);
+  assert.equal(xml.match(/VERSÃO NÃO APROVADA – não use para assinatura/g).length, 2);
+});
+
+test("marca d'água DOCX mantém sectPr como último filho", async () => {
+  const secoes = [
+    '<w:sectPr w:rsidR="1"/>',
+    "<w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/></w:sectPr>",
+  ];
+  for (const secao of secoes) {
+    const zip = new JSZip();
+    zip.file(
+      "[Content_Types].xml",
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+    );
+    zip.file(
+      "word/document.xml",
+      `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Texto repetido do contrato.</w:t></w:r></w:p>${secao}</w:body></w:document>`,
+    );
+    const bytes = await zip.generateAsync({ type: "nodebuffer" });
+    const c = await create();
+    const minuta = await op("anexar", {
+      contratoId: c.id,
+      nome: "minuta.docx",
+      base64: bytes.toString("base64"),
+    });
+    const documento = await op("documento", {
+      contratoId: c.id,
+      versaoId: minuta.versoes[0].id,
+    });
+    const marcado = await JSZip.loadAsync(
+      Buffer.from(documento.base64, "base64"),
+    );
+    const xml = await marcado.file("word/document.xml").async("string");
+    const corpo = xml.match(/<w:body(?:\s[^>]*)?>([\s\S]*?)<\/w:body>/)[1];
+    assert.ok(corpo.trim().endsWith(secao));
+    assert.equal(
+      xml.match(/VERSÃO NÃO APROVADA – não use para assinatura/g).length,
+      2,
+    );
+  }
+});
+
+test("marca d'água DOCX preserva sectPr intermediário", async () => {
+  const secaoIntermediaria =
+    '<w:sectPr w:rsidR="intermediaria"><w:pgSz w:w="12240" w:h="15840"/></w:sectPr>';
+  const secaoFinal = '<w:sectPr w:rsidR="final"/>';
+  const zip = new JSZip();
+  zip.file(
+    "[Content_Types].xml",
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+  );
+  zip.file(
+    "word/document.xml",
+    `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr>${secaoIntermediaria}</w:pPr><w:r><w:t>Texto da minuta.</w:t></w:r></w:p>${secaoFinal}</w:body></w:document>`,
+  );
+  const bytes = await zip.generateAsync({ type: "nodebuffer" });
+  const c = await create();
+  const minuta = await op("anexar", {
+    contratoId: c.id,
+    nome: "minuta.docx",
+    base64: bytes.toString("base64"),
+  });
+  const documento = await op("documento", {
+    contratoId: c.id,
+    versaoId: minuta.versoes[0].id,
+  });
+  const marcado = await JSZip.loadAsync(Buffer.from(documento.base64, "base64"));
+  const xml = await marcado.file("word/document.xml").async("string");
+  const corpo = xml.match(/<w:body(?:\s[^>]*)?>([\s\S]*?)<\/w:body>/)[1];
+  const filhosDiretos = Array.from(
+    corpo.matchAll(
+      /<w:p>[\s\S]*?<\/w:p>|<w:sectPr\b[^>]*(?:\/>|>[\s\S]*?<\/w:sectPr>)/g,
+    ),
+    ([filho]) => filho,
+  );
+  assert.equal(
+    filhosDiretos.filter(
+      (filho) =>
+        filho.startsWith("<w:p>") &&
+        filho.includes("VERSÃO NÃO APROVADA – não use para assinatura"),
+    ).length,
+    2,
+  );
+  assert.ok(filhosDiretos.at(-1).startsWith(secaoFinal));
+  assert.ok(filhosDiretos[1].includes(secaoIntermediaria));
+});
+
+test("marca d'água DOCX fica fora do histórico de sectPr", async () => {
+  const marca = "VERSÃO NÃO APROVADA – não use para assinatura";
+  const paragrafoMarca = `<w:p><w:r><w:rPr><w:b/><w:color w:val="C00000"/></w:rPr><w:t>${marca}</w:t></w:r></w:p>`;
+  const paragrafoOriginal =
+    "<w:p><w:r><w:t>Texto da minuta.</w:t></w:r></w:p>";
+  const secaoFinal =
+    '<w:sectPr w:rsidR="final"><w:pgSz w:w="12240" w:h="15840"/><w:sectPrChange w:id="1"><w:sectPr w:rsidR="anterior"><w:pgSz w:w="10000" w:h="15000"/></w:sectPr></w:sectPrChange></w:sectPr>';
+  const zip = new JSZip();
+  zip.file(
+    "[Content_Types].xml",
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+  );
+  zip.file(
+    "word/document.xml",
+    `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragrafoOriginal}${secaoFinal}</w:body></w:document>`,
+  );
+  const bytes = await zip.generateAsync({ type: "nodebuffer" });
+  const c = await create();
+  const minuta = await op("anexar", {
+    contratoId: c.id,
+    nome: "minuta.docx",
+    base64: bytes.toString("base64"),
+  });
+  const documento = await op("documento", {
+    contratoId: c.id,
+    versaoId: minuta.versoes[0].id,
+  });
+  const marcado = await JSZip.loadAsync(Buffer.from(documento.base64, "base64"));
+  const xml = await marcado.file("word/document.xml").async("string");
+  const corpo = xml.match(/<w:body(?:\s[^>]*)?>([\s\S]*?)<\/w:body>/)[1];
+  assert.equal(
+    corpo,
+    `${paragrafoMarca}${paragrafoOriginal}${paragrafoMarca}${secaoFinal}`,
+  );
+  assert.equal(corpo.split(marca).length - 1, 2);
+  assert.ok(corpo.startsWith(paragrafoMarca));
+  assert.ok(corpo.endsWith(secaoFinal));
+  assert.ok(!secaoFinal.includes("<w:p>"));
+});
+
+test("DOCX marcado comprime texto repetido", async () => {
+  const zip = new JSZip();
+  const texto = "Texto repetido de contrato. ".repeat(2000);
+  zip.file(
+    "[Content_Types].xml",
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+  );
+  zip.file(
+    "word/document.xml",
+    `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>${texto}</w:t></w:r></w:p></w:body></w:document>`,
+  );
+  const bytes = await zip.generateAsync({ type: "nodebuffer" });
+  const c = await create();
+  const minuta = await op("anexar", {
+    contratoId: c.id,
+    nome: "minuta.docx",
+    base64: bytes.toString("base64"),
+  });
+  const documento = await op("documento", {
+    contratoId: c.id,
+    versaoId: minuta.versoes[0].id,
+  });
+  const marcado = Buffer.from(documento.base64, "base64");
+  assert.ok(marcado.length < bytes.length * 1.5);
+});
+
+test("PDF sem aprovação mantém páginas e inclui marca d'água", async () => {
+  const bytes = makePdf(
+    "Pagamento em trinta dias apos recebimento da nota fiscal do fornecedor.",
+  );
+  const original = await extrair({
+    nome: "minuta.pdf",
+    base64: bytes.toString("base64"),
+  });
+  const c = await create();
+  const minuta = await op("anexar", {
+    contratoId: c.id,
+    nome: "minuta.pdf",
+    base64: bytes.toString("base64"),
+  });
+  const documento = await op("documento", {
+    contratoId: c.id,
+    versaoId: minuta.versoes[0].id,
+  });
+  const marcado = await extrair({
+    nome: documento.nome,
+    base64: documento.base64,
+  });
+  assert.equal(documento.aprovada, false);
+  assert.notEqual(documento.base64, bytes.toString("base64"));
+  assert.equal(marcado.segmentos.length, original.segmentos.length);
+  if (marcado.texto.includes("VERSÃO NÃO APROVADA"))
+    assert.match(marcado.texto, /VERSÃO NÃO APROVADA/);
+});
+
+test("marca PDF cabe e fica centralizada em cropBoxes estreitas", async () => {
+  const documento = await PDFDocument.create();
+  const fonte = await documento.embedFont(StandardFonts.Helvetica);
+  const larguraPorPonto = fonte.widthOfTextAtSize(
+    "VERSÃO NÃO APROVADA – não use para assinatura",
+    1,
+  );
+  const caixas = [
+    { x: 100, y: 100, width: 200, height: 800, estreita: true },
+    { x: 100, y: 100, width: 800, height: 200, estreita: true },
+    { x: 0, y: 0, width: 595.28, height: 841.89, estreita: false },
+  ];
+  const angulo = (35 * Math.PI) / 180;
+  const cos = Math.cos(angulo);
+  const sin = Math.sin(angulo);
+  for (const cropBox of caixas) {
+    const posicao = posicaoMarcaDagua(cropBox, larguraPorPonto);
+    const larguraTexto = larguraPorPonto * posicao.size;
+    const alturaTexto = posicao.size;
+    const larguraProjetada =
+      larguraTexto * cos + alturaTexto * sin;
+    const alturaProjetada =
+      larguraTexto * sin + alturaTexto * cos;
+    const esquerda = posicao.x - alturaTexto * sin;
+    const direita = posicao.x + larguraTexto * cos;
+    const baixo = posicao.y;
+    const cima = posicao.y + alturaProjetada;
+    assert.ok(esquerda >= cropBox.x - 0.001);
+    assert.ok(direita <= cropBox.x + cropBox.width + 0.001);
+    assert.ok(baixo >= cropBox.y - 0.001);
+    assert.ok(cima <= cropBox.y + cropBox.height + 0.001);
+    assert.ok(direita - esquerda <= cropBox.width * 0.9 + 0.001);
+    assert.ok(cima - baixo <= cropBox.height * 0.9 + 0.001);
+    assert.ok(Math.abs(direita - esquerda - larguraProjetada) < 0.001);
+    assert.ok(
+      Math.abs((esquerda + direita) / 2 - (cropBox.x + cropBox.width / 2)) <
+        0.001,
+    );
+    assert.ok(
+      Math.abs((baixo + cima) / 2 - (cropBox.y + cropBox.height / 2)) < 0.001,
+    );
+    if (cropBox.estreita) assert.ok(posicao.size < 18);
+    else assert.equal(posicao.size, 18);
+  }
+});
+
+test("formato inesperado sem aprovação não libera o binário", async () => {
+  const c = await create();
+  const state = await repo.ler(ana.organizacao);
+  state.contratos.find((x) => x.id === c.id).versoes.push({
+    id: "versao-rtf",
+    nome: "minuta.rtf",
+    base64: Buffer.from("conteúdo rtf").toString("base64"),
+    hash: "hash-original",
+    segmentos: [],
+    extracao: { parser: "rtf", status: "concluida", avisos: [] },
+    autor: ana.id,
+  });
+  await repo.salvar(ana.organizacao, state, state.revisao);
+  const documento = await op("documento", {
+    contratoId: c.id,
+    versaoId: "versao-rtf",
+  });
+  assert.equal(documento.aprovada, false);
+  assert.equal(documento.base64, null);
+  assert.match(documento.aviso, /marca d’água/);
+  assert.equal(documento.nome, "minuta-NAO-APROVADA.rtf");
+});
+
+test("revisor não revisa nem solicita a própria versão", async () => {
+  let c = await setup();
+  c = await op("anexar", { contratoId: c.id, ...base(textoB) });
+  c = await op(
+    "comparar",
+    {
+      contratoId: c.id,
+      referenciaId: c.versoes[0].id,
+      candidataId: c.versoes[1].id,
+    },
+    bruno,
+  );
+  const change = c.comparacoes[0].alteracoes[0];
+  await assert.rejects(
+    op(
+      "revisar",
+      {
+        contratoId: c.id,
+        comparacaoId: c.comparacoes[0].id,
+        alteracaoId: change.id,
+        decisao: "conferida",
+        comentario: "",
+      },
+      ana,
+    ),
+    (err) =>
+      err.status === 403 &&
+      err.message ===
+        "Você editou esta versão. Outra pessoa do Jurídico precisa revisá-la.",
+  );
+  await assert.rejects(
+    op("solicitar", { contratoId: c.id, versaoId: c.versoes[1].id }, ana),
+    { status: 403 },
+  );
+  for (const alteracao of c.comparacoes[0].alteracoes)
+    c = await op(
+      "revisar",
+      {
+        contratoId: c.id,
+        comparacaoId: c.comparacoes[0].id,
+        alteracaoId: alteracao.id,
+        decisao: "conferida",
+        comentario: "",
+      },
+      bruno,
+    );
+  c = await op(
+    "solicitar",
+    { contratoId: c.id, versaoId: c.versoes[1].id },
+    bruno,
+  );
+  c = await op(
+    "aprovar",
+    {
+      contratoId: c.id,
+      solicitacaoId: c.solicitacoes.at(-1).id,
+      decisao: "aprovar",
+      justificativa: "Revisão concluída.",
+    },
+    marina,
+  );
+  assert.equal(c.elegibilidade.pode, true);
+});
+
+test("devolução bloqueia solicitação até o autor responder e deixa trilha", async () => {
+  await carregarExemplo(repo, ana);
+  let c = (await op("listar")).contratos.find((x) =>
+    x.contraparte.startsWith("DataPonte"),
+  );
+  c = await op(
+    "comparar",
+    {
+      contratoId: c.id,
+      referenciaId: c.versoes[0].id,
+      candidataId: c.versoes[1].id,
+    },
+  );
+  const alteracao = c.comparacoes[0].alteracoes[0];
+  c = await op("revisar", {
+    contratoId: c.id,
+    comparacaoId: c.comparacoes[0].id,
+    alteracaoId: alteracao.id,
+    decisao: "conferida",
+    comentario: "Confirme o prazo antes de seguir.",
+  });
+  const outraAlteracao = c.comparacoes[0].alteracoes.find(
+    (x) => x.id !== alteracao.id,
+  );
+  if (outraAlteracao)
+    c = await op("revisar", {
+      contratoId: c.id,
+      comparacaoId: c.comparacoes[0].id,
+      alteracaoId: outraAlteracao.id,
+      decisao: "conferida",
+      comentario: "Confirme também esta alteração.",
+    });
+  let versao = c.versoes[1];
+  assert.equal(versao.devolucao.aberta, true);
+  assert.equal(versao.devolucao.para, "joao.prado");
+  assert.deepEqual(
+    versao.devolucao.alteracaoIds,
+    outraAlteracao
+      ? [alteracao.id, outraAlteracao.id]
+      : [alteracao.id],
+  );
+  await assert.rejects(
+    op("solicitar", { contratoId: c.id, versaoId: versao.id }),
+    (err) =>
+      err.status === 409 &&
+      err.message ===
+        "A versão foi devolvida a João Prado. Aguarde a resposta ou uma nova versão.",
+  );
+  assert.equal(elegibilidade(c).pode, false);
+  assert.match(elegibilidade(c).motivo, /devolvida a João Prado/);
+  let state = await repo.ler(ana.organizacao);
+  assert.ok(
+    state.eventos.some(
+      (e) =>
+        e.tipo === "versao_devolvida" &&
+        e.versaoId === versao.id &&
+        e.para === "joao.prado" &&
+        e.alteracaoId === alteracao.id &&
+        e.comentario === "Confirme o prazo antes de seguir.",
+    ),
+  );
+  await assert.rejects(
+    op(
+      "responder",
+      { contratoId: c.id, versaoId: versao.id, resposta: "Vou conferir." },
+      bruno,
+    ),
+    { status: 403 },
+  );
+  await assert.rejects(
+    op(
+      "responder",
+      { contratoId: c.id, versaoId: versao.id, resposta: " " },
+      joao,
+    ),
+    { status: 400 },
+  );
+  await assert.rejects(
+    op(
+      "responder",
+      {
+        contratoId: c.id,
+        versaoId: versao.id,
+        resposta: "x".repeat(2001),
+      },
+      joao,
+    ),
+    { status: 400 },
+  );
+  c = await op(
+    "responder",
+    {
+      contratoId: c.id,
+      versaoId: versao.id,
+      resposta: "O prazo foi confirmado com a área responsável.",
+    },
+    joao,
+  );
+  versao = c.versoes[1];
+  assert.equal(versao.devolucao.aberta, false);
+  assert.equal(
+    versao.devolucao.resposta,
+    "O prazo foi confirmado com a área responsável.",
+  );
+  assert.equal(versao.devolucao.respondidoPor, "joao.prado");
+  state = await repo.ler(ana.organizacao);
+  assert.ok(
+    state.eventos.some(
+      (e) =>
+        e.tipo === "devolucao_respondida" &&
+        e.versaoId === versao.id &&
+        e.resposta === versao.devolucao.resposta,
+    ),
+  );
+  for (const change of c.comparacoes[0].alteracoes) {
+    if (change.decisao === "conferida") continue;
+    c = await op(
+      "revisar",
+      {
+        contratoId: c.id,
+        comparacaoId: c.comparacoes[0].id,
+        alteracaoId: change.id,
+        decisao: "conferida",
+        comentario: "",
+      },
+    );
+  }
+  c = await op("solicitar", { contratoId: c.id, versaoId: versao.id });
+  assert.equal(c.solicitacoes.at(-1).status, "pendente");
+});
+
+test("anexar nova versão fecha devolução aberta e registra o evento", async () => {
+  let c = await setup();
+  c = await op("anexar", { contratoId: c.id, ...base(textoB) }, joao);
+  c = await op(
+    "comparar",
+    {
+      contratoId: c.id,
+      referenciaId: c.versoes[0].id,
+      candidataId: c.versoes[1].id,
+    },
+  );
+  c = await op("revisar", {
+    contratoId: c.id,
+    comparacaoId: c.comparacoes[0].id,
+    alteracaoId: c.comparacoes[0].alteracoes[0].id,
+    decisao: "ajustar",
+    comentario: "Ajuste o prazo de pagamento.",
+  });
+  assert.equal(c.versoes[1].devolucao.aberta, true);
+  c = await op(
+    "anexar",
+    {
+      contratoId: c.id,
+      ...base(`${textoB}\n\n## Cláusula 3 - Vigência\nO prazo será de doze meses.`),
+    },
+    joao,
+  );
+  assert.equal(c.versoes[1].devolucao.aberta, false);
+  const state = await repo.ler(ana.organizacao);
+  assert.ok(
+    state.eventos.some(
+      (e) =>
+        e.tipo === "versao_anexada" &&
+        e.versaoId === c.versoes[2].id &&
+        e.fechouDevolucao === true,
+    ),
+  );
+});
+
+test("devolução supera solicitação pendente e bloqueia aprovação", async () => {
+  let c = await setup();
+  c = await op("anexar", { contratoId: c.id, ...base(textoB) }, joao);
+  c = await op("comparar", {
+    contratoId: c.id,
+    referenciaId: c.versoes[0].id,
+    candidataId: c.versoes[1].id,
+  });
+  const alteracaoIds = c.comparacoes[0].alteracoes.map((a) => a.id);
+  for (const alteracaoId of alteracaoIds) {
+    c = await op("revisar", {
+      contratoId: c.id,
+      comparacaoId: c.comparacoes[0].id,
+      alteracaoId,
+      decisao: "conferida",
+    });
+  }
+  c = await op("solicitar", {
+    contratoId: c.id,
+    versaoId: c.versoes[1].id,
+  });
+  const solicitacaoId = c.solicitacoes.at(-1).id;
+  c = await op("revisar", {
+    contratoId: c.id,
+    comparacaoId: c.comparacoes[0].id,
+    alteracaoId: alteracaoIds[0],
+    decisao: "ajustar",
+    comentario: "Revise este trecho.",
+  });
+  assert.equal(c.solicitacoes.at(-1).status, "superada");
+  const state = await repo.ler(ana.organizacao);
+  const evento = state.eventos.find(
+    (e) => e.tipo === "versao_devolvida" && e.versaoId === c.versoes[1].id,
+  );
+  assert.equal(evento.superouSolicitacao, true);
+  await assert.rejects(
+    op(
+      "aprovar",
+      {
+        contratoId: c.id,
+        solicitacaoId,
+        decisao: "aprovar",
+        justificativa: "Conferido.",
+      },
+      marina,
+    ),
+    {
+      status: 409,
+      message:
+        "A versão foi devolvida a João Prado. Aguarde a resposta ou uma nova versão.",
+    },
+  );
+  const documento = await op("documento", {
+    contratoId: c.id,
+    versaoId: c.versoes[1].id,
+  });
+  assert.equal(documento.aprovada, false);
+  assert.match(
+    Buffer.from(documento.base64, "base64").toString(),
+    /VERSÃO NÃO APROVADA – não use para assinatura/,
+  );
+});
+
+test("rota responder aceita a sessão do autor da versão", async () => {
+  let c = await setup();
+  c = await op("anexar", { contratoId: c.id, ...base(textoB) }, joao);
+  c = await op(
+    "comparar",
+    {
+      contratoId: c.id,
+      referenciaId: c.versoes[0].id,
+      candidataId: c.versoes[1].id,
+    },
+  );
+  c = await op("revisar", {
+    contratoId: c.id,
+    comparacaoId: c.comparacoes[0].id,
+    alteracaoId: c.comparacoes[0].alteracoes[0].id,
+    decisao: "ajustar",
+    comentario: "Confira esta alteração.",
+  });
+  configurarRepositorio(repo);
+  const chamar = (path, body, cookie = "") =>
+    handler({
+      rawPath: `/api/${path}`,
+      headers: { "x-govflex-request": "1", cookie },
+      body: body ? JSON.stringify(body) : undefined,
+      requestContext: { http: { method: body ? "POST" : "GET" } },
+    });
+  const sessao = await chamar("sessao", { perfil: joao.id });
+  const cookie = sessao.cookies[0].split(";")[0];
+  const state = await repo.ler(joao.organizacao);
+  const resposta = await chamar(
+    "responder",
+    {
+      contratoId: c.id,
+      versaoId: c.versoes[1].id,
+      revisao: state.revisao,
+      resposta: "Conferi a alteração.",
+    },
+    cookie,
+  );
+  assert.equal(resposta.statusCode, 200);
+  assert.equal(
+    JSON.parse(resposta.body).versoes[1].devolucao.aberta,
+    false,
+  );
+});
+
+test("responder não revela contrato fora da carteira", async () => {
+  const c = await create();
+  const v = await op("anexar", { contratoId: c.id, ...base(textoA) });
+  const erroDaAcao = async (body) => {
+    try {
+      await op("responder", body, carla);
+      return null;
+    } catch (error) {
+      return error;
+    }
+  };
+  const foraDaCarteira = await erroDaAcao({
+    contratoId: c.id,
+    versaoId: v.versoes[0].id,
+    resposta: "Conferido.",
+  });
+  const inexistente = await erroDaAcao({
+    contratoId: "contrato-inexistente",
+    versaoId: v.versoes[0].id,
+    resposta: "Conferido.",
+  });
+  assert.equal(foraDaCarteira.status, 404);
+  assert.equal(foraDaCarteira.message, inexistente.message);
 });

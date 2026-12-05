@@ -1,119 +1,140 @@
 <!doctype html>
+<!-- R² Solutions Group – Tech & Consulting -->
 <html lang="pt-BR">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#171a2b" />
-    <title>GovFlex | Revisão de contratos</title>
-    <link rel="stylesheet" href="workspace.css" />
-  </head>
-  <body>
-    <header class="top">
-      <a class="brand" href="/">GovFlex<span>Revisão de contratos</span></a>
-      <div id="identity"></div>
-    </header>
-    <div id="notice" class="notice" hidden></div>
-    <div
-      id="feedback"
-      class="feedback"
-      role="status"
-      aria-live="polite"
-      hidden
-    ></div>
-    <section id="login" class="login" hidden>
-      <h1>Entre na sua carteira</h1>
-      <p id="loginText"></p>
-      <form id="sessionForm">
-        <label>Perfil da demonstração<select id="profile"></select></label
-        ><button>Entrar</button>
-      </form>
-      <form id="corporateForm" hidden>
-        <label
-          >Token de acesso corporativo<input
-            id="accessToken"
-            type="password"
-            autocomplete="off"
-            required
-        /></label>
-        <p>
-          Use o token emitido pelo provedor da organização. O navegador mantém o
-          token apenas nesta sessão da página.
-        </p>
-        <button>Entrar</button>
-      </form>
-    </section>
-    <div id="workspace" class="workspace" hidden>
-      <aside class="sidebar">
-        <div class="row">
-          <h2>Contratos</h2>
-          <button id="newContract" class="secondary">Novo</button>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#CFDDEB" />
+  <meta name="description" content="O GovLex confere, antes do envio para assinatura, se a versão final do contrato é a que o Jurídico aprovou." />
+  <link rel="icon" href="consulta/govlex-logo.svg" type="image/svg+xml" />
+  <title>GovLex: confira o contrato antes de enviar para assinatura</title>
+  <link rel="stylesheet" href="estilo.css" />
+  <link rel="stylesheet" href="inicio.css" />
+</head>
+<body class="inicio">
+  <header class="barra">
+    <img class="logo" src="consulta/govlex-logo.svg" alt="GovLex" width="173" height="48" />
+    <nav class="menu" aria-label="Seções">
+      <a href="#problema">O problema</a>
+      <a href="#como">Como funciona</a>
+      <a href="workspace.html">Revisão de contratos</a>
+      <a class="botao" href="demo.html">Abrir a demonstração</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="heroi vidro" aria-labelledby="tHeroi">
+      <div class="heroi-texto">
+        <h1 id="tHeroi">Confira o contrato antes de enviar para assinatura.</h1>
+        <p class="sub">O GovLex cruza a versão final da minuta com a aprovação do Jurídico, as alçadas, o aceite da contraparte e os poderes de quem assina. A resposta mostra cada documento usado e quem precisa resolver cada pendência.</p>
+        <div class="acoes">
+          <a class="botao" href="demo.html">Abrir a demonstração</a>
+          <a class="botao claro" href="#como">Como funciona</a>
         </div>
-        <label
-          >Buscar<input
-            id="search"
-            type="search"
-            placeholder="Contraparte ou objeto"
-        /></label>
-        <label
-          >Exibir<select id="filter">
-            <option value="todos">Todos os contratos</option>
-            <option value="revisao">Aguardando revisão</option>
-            <option value="aprovacao">Aguardando aprovação</option>
-            <option value="alterado">Alterados após aprovação</option>
-          </select></label
-        >
-        <div id="contracts"></div>
-        <button id="loadExample" class="secondary" hidden>
-          Carregar exemplo fictício
-        </button>
-        <a id="legacy" href="demo.html" hidden
-          >Ver os testes da primeira demo</a
-        >
-        <button id="refresh" class="secondary">Atualizar carteira</button>
-      </aside>
-      <main id="case">
-        <div class="empty">
-          <h1>Selecione um contrato</h1>
-          <p>Abra um contrato da carteira ou cadastre o primeiro.</p>
-        </div>
-      </main>
-    </div>
-    <dialog id="createDialog">
-      <form id="createForm">
-        <div class="row">
-          <h2>Novo contrato</h2>
-          <button type="button" data-close="createDialog" class="secondary">
-            Fechar
-          </button>
-        </div>
-        <label>Objeto<input name="objeto" maxlength="500" required /></label
-        ><label
-          >Contraparte<input
-            name="contraparte"
-            maxlength="200"
-            required /></label
-        ><label>Carteira<select name="carteira" id="wallet"></select></label
-        ><label
-          >Valor total em reais<input
-            name="valor"
-            type="number"
-            min="0"
-            max="1000000000000"
-            step="0.01"
-            required /></label
-        ><button>Cadastrar contrato</button>
-      </form>
-    </dialog>
-    <dialog id="sourceDialog">
-      <div class="row">
-        <h2 id="sourceTitle">Documento</h2>
-        <button data-close="sourceDialog" class="secondary">Fechar</button>
+        <p class="nota">Demonstração com contrato e pessoas fictícios. Não é parecer jurídico.</p>
       </div>
-      <p id="sourceMeta"></p>
-      <button id="downloadSource" class="secondary">Baixar original</button>
-      <div id="sourceText"></div>
-    </dialog>
-    <footer>GovFlex · R² Solutions Group</footer>
-    <script src="app.js" type="module"></script>
-  </body>
+      <figure class="camadas" aria-label="A resposta passa por fontes, contexto e IA">
+        <svg viewBox="0 0 240 240" aria-hidden="true">
+          <defs>
+            <linearGradient id="gTopo1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity=".2"/></linearGradient>
+            <linearGradient id="gTopo2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#BFDBFE" stop-opacity=".8"/><stop offset="1" stop-color="#60A5FA" stop-opacity=".35"/></linearGradient>
+            <linearGradient id="gTopo3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3B6F9E" stop-opacity=".85"/><stop offset="1" stop-color="#1E4468" stop-opacity=".7"/></linearGradient>
+            <radialGradient id="gSombra"><stop offset="0" stop-color="#0F253D" stop-opacity=".28"/><stop offset="1" stop-color="#0F253D" stop-opacity="0"/></radialGradient>
+          </defs>
+          <ellipse cx="120" cy="222" rx="104" ry="16" fill="url(#gSombra)"/>
+          <g class="placa p3">
+            <path class="lado-e" d="M20 160 120 210 120 224 20 174Z"/>
+            <path class="lado-d" d="M220 160 120 210 120 224 220 174Z"/>
+            <path class="topo-placa" d="M20 160 120 210 220 160 120 110Z"/>
+            <path class="reflexo" d="M28 160 120 114 212 160"/>
+          </g>
+          <g class="placa p2">
+            <path class="lado-e" d="M20 112 120 162 120 176 20 126Z"/>
+            <path class="lado-d" d="M220 112 120 162 120 176 220 126Z"/>
+            <path class="topo-placa" d="M20 112 120 162 220 112 120 62Z"/>
+            <path class="reflexo" d="M28 112 120 66 212 112"/>
+          </g>
+          <g class="placa p1">
+            <path class="lado-e" d="M20 64 120 114 120 128 20 78Z"/>
+            <path class="lado-d" d="M220 64 120 114 120 128 220 78Z"/>
+            <path class="topo-placa" d="M20 64 120 114 220 64 120 14Z"/>
+            <path class="reflexo" d="M28 64 120 18 212 64"/>
+          </g>
+        </svg>
+        <figcaption>
+          <span class="etiqueta-c escura">Fontes</span>
+          <span class="etiqueta-c">Contexto</span>
+          <span class="etiqueta-c">IA</span>
+        </figcaption>
+      </figure>
+    </section>
+
+    <section id="problema" aria-labelledby="tProblema">
+      <h2 id="tProblema">O problema</h2>
+      <p class="chamada">A aprovação do Jurídico vale para uma versão da minuta. O contrato continua mudando depois dela.</p>
+      <ul class="trio">
+        <li class="vidro">
+          <b>A minuta muda depois da aprovação</b>
+          <p>A contraparte pede um ajuste, Compras sobe a v4 e a aprovação registrada continua sendo a da v3. Quem envia nem sempre percebe.</p>
+        </li>
+        <li class="vidro">
+          <b>"Aprovado" no chat não é aprovação</b>
+          <p>Mensagem e e-mail encaminhado não dizem qual versão foi aprovada, por quem e dentro de qual alçada.</p>
+        </li>
+        <li class="vidro">
+          <b>Não fica claro quem pode enviar</b>
+          <p>Sem controle por perfil e por carteira, qualquer pessoa com o arquivo em mãos consegue mandar para assinatura.</p>
+        </li>
+      </ul>
+    </section>
+
+    <section id="como" aria-labelledby="tComo">
+      <h2 id="tComo">Como funciona</h2>
+      <ol class="trio passos">
+        <li class="vidro">
+          <span class="etiqueta-c escura">Fontes</span>
+          <b>Lê os registros originais</b>
+          <p>Cadastro do contrato, arquivo da minuta, aprovações do Jurídico e do negócio, aceite da contraparte, poderes dos signatários e políticas internas.</p>
+        </li>
+        <li class="vidro">
+          <span class="etiqueta-c">Contexto</span>
+          <b>Aplica a regra, sem IA</b>
+          <p>Confere versão, código de integridade do arquivo, alçada, validade e ressalvas da aprovação. O resultado e as pendências são texto fixo da regra.</p>
+        </li>
+        <li class="vidro">
+          <span class="etiqueta-c">IA</span>
+          <b>Explica, não decide</b>
+          <p>O Claude, no Amazon Bedrock, reescreve o resultado em linguagem simples e responde perguntas sobre ele. Se contrariar a regra, a explicação é descartada.</p>
+        </li>
+      </ol>
+    </section>
+
+    <section aria-labelledby="tControles">
+      <h2 id="tControles">O que cada perfil consegue fazer</h2>
+      <p class="chamada">Na demonstração você entra com um de três perfis. O servidor aplica a permissão de cada um.</p>
+      <ul class="trio perfis-resumo">
+        <li class="vidro"><b>Ana Souza</b><span>Jurídico</span><p>Consulta o contrato e envia para assinatura quando não há pendência.</p></li>
+        <li class="vidro"><b>João Prado</b><span>Compras</span><p>Consulta o contrato. O envio é recusado para ele.</p></li>
+        <li class="vidro"><b>Carla Mendes</b><span>Marketing</span><p>Está em outra carteira. Não recebe nenhum dado do contrato.</p></li>
+      </ul>
+    </section>
+
+    <section class="convite" aria-labelledby="tConvite">
+      <div>
+        <h2 id="tConvite">Teste em dois passos</h2>
+        <ol class="roteiro-inicio">
+          <li><b>Teste 1.</b> Versão final v3, aprovada pelo Jurídico: liberado para envio.</li>
+          <li><b>Teste 2.</b> A versão final passa a ser a v4 e a aprovação continua sendo da v3: o envio é bloqueado e a tela mostra o que mudou.</li>
+        </ol>
+        <a class="botao claro" href="demo.html">Abrir a demonstração</a>
+      </div>
+      <aside class="qr-inicio" aria-label="Abrir a demonstração no celular">
+        <img src="qr.svg" alt="QR code para abrir a demonstração no celular" width="164" height="164" />
+        <p>Aponte a câmera do celular para abrir a demonstração.</p>
+      </aside>
+    </section>
+  </main>
+
+  <footer>Empresas, pessoas e documentos da demonstração são fictícios.<br /><a href="workspace.html">Revisão de contratos</a> · R² Solutions Group – Tech &amp; Consulting</footer>
+</body>
 </html>

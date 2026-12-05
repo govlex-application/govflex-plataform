@@ -1,0 +1,50 @@
+{
+  "contratoId": "CTR-2026-0147",
+  "objeto": "Serviços de nuvem para o e-commerce",
+  "contratante": "Nimbus Varejo S.A.",
+  "contraparte": "DataPonte Tecnologia Ltda.",
+  "carteira": "Fornecedores TI",
+  "valor": 1200000,
+  "prazo": "12 meses",
+  "moeda": "BRL",
+  "statusAssinatura": "aguardando_envio",
+  "versaoFinal": "v4",
+  "signatarios": {
+    "contratante": [
+      "Otávio Ramos",
+      "Bruno Lacerda"
+    ],
+    "contraparte": [
+      "Helena Duarte"
+    ]
+  },
+  "assinatura": {
+    "plataforma": "Plataforma de assinatura eletrônica (simulada)",
+    "modalidade": "Assinatura eletrônica sem certificado ICP-Brasil, admitida pelas partes na cláusula 16"
+  },
+  "versoes": [
+    {
+      "versao": "v3",
+      "arquivo": "drive/CTR-2026-0147_v3.md",
+      "hashSha256": "cbe4814a86057b65dd31354bb01e27f95feafd0375caf78aff3d7e6c697f35ce",
+      "registradaEm": "2026-12-03T18:20:00-03:00",
+      "registradaPor": {
+        "id": "paulo.reis",
+        "nome": "Paulo Reis",
+        "area": "Jurídico"
+      }
+    },
+    {
+      "versao": "v4",
+      "arquivo": "drive/CTR-2026-0147_v4.md",
+      "hashSha256": "92a0fbc59e64f9db3230b3a8d94f36ddf340b3804c7687aeab2fb31486899641",
+      "registradaEm": "2026-12-05T10:35:00-03:00",
+      "registradaPor": {
+        "id": "joao.prado",
+        "nome": "João Prado",
+        "area": "Compras"
+      },
+      "motivo": "Ajuste comercial pedido pela DataPonte (cláusulas 9, 11 e 14)"
+    }
+  ]
+}

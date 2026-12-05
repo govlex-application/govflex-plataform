@@ -1,0 +1,23 @@
+{
+  "origem": "Google Drive (simulado)",
+  "arquivos": {
+    "drive/CTR-2026-0147_v3.md": {
+      "modificadoEm": "2026-12-03T18:10:00-03:00",
+      "modificadoPor": {
+        "nome": "Paulo Reis",
+        "area": "Jurídico"
+      },
+      "versao": "v3",
+      "contratoId": "CTR-2026-0147"
+    },
+    "drive/CTR-2026-0147_v4.md": {
+      "modificadoEm": "2026-12-05T09:10:00-03:00",
+      "modificadoPor": {
+        "nome": "João Prado",
+        "area": "Compras"
+      },
+      "versao": "v4",
+      "contratoId": "CTR-2026-0147"
+    }
+  }
+}

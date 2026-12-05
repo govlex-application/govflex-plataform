@@ -1,0 +1,18 @@
+{
+  "pessoaJuridica": "DataPonte Tecnologia Ltda.",
+  "documento": "Contrato Social consolidado, cláusula 7ª (fictício), apresentado em 01/12/2026",
+  "regras": [
+    {
+      "ate": null,
+      "exige": "1 administrador, isoladamente",
+      "quantidade": 1
+    }
+  ],
+  "representantes": [
+    {
+      "nome": "Helena Duarte",
+      "cargo": "Sócia administradora",
+      "mandatoAte": null
+    }
+  ]
+}

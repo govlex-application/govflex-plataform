@@ -4,7 +4,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 export const CHAVE_REGISTRO = (id) => `sistema-contratos/${id}.json`;
-export const CHAVE_CENARIO = (versao) => `sistema-contratos/cenarios/${versao}.json`;
+export const PREFIXO_CENARIO = (n) => `cenarios/${n}/`;
 
 export const ORIGENS = {
   'sistema-contratos/': 'Sistema de contratos (simulado)',
@@ -12,7 +12,11 @@ export const ORIGENS = {
   'email/': 'E-mail corporativo (export simulado)',
   'slack/': 'Slack (export simulado)',
   'politicas/': 'Política interna (simulada)',
-  'acesso/': 'Cadastro de acesso (simulado)'
+  'acesso/': 'Cadastro de acesso (simulado)',
+  'aprovacoes/juridico/': 'Fluxo de aprovações do sistema de contratos (simulado)',
+  'aprovacoes/negocio/': 'Sistema de compras (simulado)',
+  'contraparte/': 'E-mail da contraparte (simulado)',
+  'poderes/': 'Documentos societários (simulados)'
 };
 
 export function origemDe(chave) {
@@ -28,7 +32,7 @@ function listarArquivos(dir) {
 }
 
 // cada escrita gera uma "versão" nova, igual ao S3 versionado
-export function fontesEmMemoria(dirBase, registroInicial = 'v3') {
+export function fontesEmMemoria(dirBase, cenarioInicial = 1) {
   const objetos = new Map();
   let contador = 0;
   const gravar = (chave, conteudo) => {
@@ -42,8 +46,10 @@ export function fontesEmMemoria(dirBase, registroInicial = 'v3') {
   for (const arq of listarArquivos(dirBase)) {
     gravar(relative(dirBase, arq).split('\\').join('/'), readFileSync(arq, 'utf8'));
   }
-  const cenario = objetos.get(CHAVE_CENARIO(registroInicial));
-  if (cenario) gravar(CHAVE_REGISTRO('CTR-2026-0147'), cenario.conteudo);
+  const prefixo = PREFIXO_CENARIO(cenarioInicial);
+  for (const chave of [...objetos.keys()].filter((k) => k.startsWith(prefixo))) {
+    gravar(chave.slice(prefixo.length), objetos.get(chave).conteudo);
+  }
 
   return {
     async ler(chave) {
@@ -95,4 +101,16 @@ export async function fontesS3(bucket) {
       return { chave, versaoObjeto: r.VersionId || null };
     }
   };
+}
+
+// troca de uma vez todas as fontes que variam com o cenário
+export async function aplicarCenario(fontes, n) {
+  const prefixo = PREFIXO_CENARIO(n);
+  const chaves = await fontes.listar(prefixo);
+  if (!chaves.length) return false;
+  for (const chave of chaves) {
+    const obj = await fontes.ler(chave);
+    await fontes.escrever(chave.slice(prefixo.length), obj.conteudo);
+  }
+  return true;
 }
