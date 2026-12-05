@@ -824,7 +824,7 @@ test("devolução bloqueia solicitação até o autor responder e deixa trilha",
     op(
       "responder",
       { contratoId: c.id, versaoId: versao.id, resposta: "Vou conferir." },
-      carla,
+      bruno,
     ),
     { status: 403 },
   );
