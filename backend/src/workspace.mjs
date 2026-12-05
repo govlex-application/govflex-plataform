@@ -960,6 +960,7 @@ export async function operar({ repo, user, acao, body, chamarModelo }) {
       fechouDevolucao,
     });
   } else if (acao === "parecer_area") {
+    exigePapel(user, "revisor", "aprovador");
     const v = c.versoes.at(-1);
     if (!v) throw erro(409, "Anexe uma minuta antes de registrar ciência de área.");
     const area = texto(body.area, 120);
@@ -970,6 +971,20 @@ export async function operar({ repo, user, acao, body, chamarModelo }) {
         })();
     const observacao = texto(body.observacao, 1000);
     c.pareceresArea ||= [];
+    const anterior = c.pareceresArea.find(
+      (x) => x.versaoId === v.id && x.area === area,
+    );
+    if (
+      anterior &&
+      anterior.decisao === "ressalva" &&
+      anterior.usuarioId !== user.id &&
+      user.papel !== "aprovador"
+    ) {
+      throw erro(
+        403,
+        "Somente um aprovador ou o autor da ressalva pode alterar a ressalva registrada.",
+      );
+    }
     c.pareceresArea = c.pareceresArea.filter(
       (x) => !(x.versaoId === v.id && x.area === area),
     );
