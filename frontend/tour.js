@@ -292,7 +292,7 @@ export function createTour({ storageKey, steps }) {
     window.removeEventListener("scroll", scheduleReposition);
     document.removeEventListener("keydown", onKeyDown);
     if (focusTarget && isVisible(focusTarget)) {
-      focusTarget.focus({ preventScroll: true });
+      focusTarget.focus();
     }
   }
 
