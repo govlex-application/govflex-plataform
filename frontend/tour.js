@@ -209,6 +209,7 @@ export function createTour({ storageKey, steps }) {
   function onKeyDown(e) {
     if (!open) return;
     if (e.key === "Escape") {
+      if (e.defaultPrevented || document.querySelector("dialog[open]")) return;
       stop(true);
       return;
     }
