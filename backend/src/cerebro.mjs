@@ -751,8 +751,9 @@ function fecharConsulta({
     },
   ];
 
+  const chamouCamada = modo === "simulado" || chamadas.length > 0;
   const final =
-    !falhaModelo && textoValido && ia.recomendacao === esperado
+    !falhaModelo && chamouCamada && textoValido && ia.recomendacao === esperado
       ? {
           recomendacao: esperado,
           resumo: ia.resumo,
