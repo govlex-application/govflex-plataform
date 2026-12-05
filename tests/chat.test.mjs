@@ -576,3 +576,38 @@ test("chat simulado preserva contrato mencionado no histórico em perguntas de s
   assert.doesNotMatch(r.resposta, /TransLeste/);
   assert.equal(r.contratosCitados.length, 1);
 });
+
+test("chat simulado busca cláusula de multa em vez do valor total, combina valor e prazo e avisa termo ausente", async () => {
+  await carregarExemplo(repo, ana);
+  const state = await repo.ler(ana.organizacao);
+  const transLeste = state.contratos.find((c) => /TransLeste/.test(c.contraparte));
+
+  // 1) Pergunta pelo valor da multa deve buscar a cláusula de multa, não devolver só o valor total do contrato
+  const rMulta = await conversarSobreContratos({
+    state,
+    user: ana,
+    contratoId: transLeste.id,
+    mensagem: "Qual é o valor da multa?",
+  });
+  assert.doesNotMatch(rMulta.resposta, /Valores cadastrados nos contratos autorizados/);
+  assert.match(rMulta.resposta, /multa/i);
+
+  // 2) Pergunta combinando valor e prazo responde com os dois
+  const rCombinada = await conversarSobreContratos({
+    state,
+    user: ana,
+    contratoId: transLeste.id,
+    mensagem: "Qual o valor e o prazo da TransLeste?",
+  });
+  assert.match(rCombinada.resposta, /Valores cadastrados/);
+  assert.match(rCombinada.resposta, /Trechos encontrados/);
+
+  // 3) Pergunta sobre prazo de pagamento quando a minuta só fala em prazo de entrega avisa que "pagamento" não apareceu
+  const rParcial = await conversarSobreContratos({
+    state,
+    user: ana,
+    contratoId: transLeste.id,
+    mensagem: "Qual o prazo de pagamento da TransLeste?",
+  });
+  assert.match(rParcial.resposta, /não encontrei menção a "pagamento"/i);
+});

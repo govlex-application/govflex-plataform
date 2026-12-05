@@ -811,13 +811,70 @@ function respostaLocal({
     };
   }
 
-  if (/valor|preco|custo|quanto custa|reais/.test(normMsg)) {
+  const palavrasContrapartesAlvo = new Set(
+    alvo.flatMap((c) => palavrasRelevantes(c.contraparte)),
+  );
+  const termosBusca = (normMsg.match(/\p{L}{4,}/gu) || []).filter(
+    (p) => !STOPWORDS_BUSCA.has(p) && !palavrasContrapartesAlvo.has(p),
+  );
+  const buscarTrechos = (termos) => {
+    const achados = [];
+    const citadosB = [];
+    const termosEncontrados = new Set();
+    for (const c of alvo) {
+      const hits = buscarSegmentosPorPalavras(c, termos);
+      for (const h of hits) {
+        const comb = normalizar(`${h.segmento.local} ${h.segmento.texto}`);
+        for (const t of termos) {
+          if (comb.includes(t)) termosEncontrados.add(t);
+        }
+        achados.push(
+          `- ${c.contraparte} (versão ${h.versao.numero}, ${h.segmento.local}): ${recortarTrecho(h.segmento.texto, termos, 260).replace(/\s+/g, " ").trim()}`,
+        );
+        if (!citadosB.some((x) => x.id === c.id)) {
+          citadosB.push({
+            id: c.id,
+            contraparte: c.contraparte,
+            versaoId: h.versao.id,
+            versaoNumero: h.versao.numero,
+          });
+        }
+      }
+    }
+    const faltantes = termos.filter((t) => !termosEncontrados.has(t));
+    return { achados, citadosB, faltantes };
+  };
+
+  const pedeValorClausula =
+    /\b(multa|penalidade|indenizacao|limite|teto|desconto|juros|parcela|fatura|reembolso|clausula)\b/.test(
+      normMsg,
+    );
+  if (
+    /valor|preco|custo|quanto custa|reais/.test(normMsg) &&
+    !pedeValorClausula
+  ) {
     const linhas = alvo.map(
       (c) =>
         `- ${c.contraparte}: ${brl(c.valor)} (${c.objeto}, carteira ${c.carteira}).`,
     );
+    const blocoValor = `Valores cadastrados nos contratos autorizados:\n${linhas.join("\n")}`;
+    const termosExtras = termosBusca.filter(
+      (t) => !["valor", "valores", "preco", "custo", "quanto", "custa", "reais"].includes(t),
+    );
+    if (termosExtras.length) {
+      const { achados, faltantes } = buscarTrechos(termosExtras);
+      if (achados.length) {
+        const avisoFaltantes = faltantes.length
+          ? `\nObservação: não encontrei menção a ${faltantes.map((t) => `"${t}"`).join(", ")} nos trechos retornados.`
+          : "";
+        return {
+          texto: `${blocoValor}\n\nTrechos encontrados nas minutas autorizadas:\n${achados.slice(0, 3).join("\n")}${avisoFaltantes}`,
+          contratosCitados: citados,
+        };
+      }
+    }
     return {
-      texto: `Valores cadastrados nos contratos autorizados:\n${linhas.join("\n")}`,
+      texto: blocoValor,
       contratosCitados: citados,
     };
   }
@@ -896,30 +953,15 @@ function respostaLocal({
     };
   }
 
-  const termosBusca = (normMsg.match(/\p{L}{4,}/gu) || []).filter(
-    (p) => !STOPWORDS_BUSCA.has(p),
-  );
-  const achadosTexto = [];
-  const citadosBusca = [];
-  for (const c of alvo) {
-    const hits = buscarSegmentosPorPalavras(c, termosBusca);
-    for (const h of hits) {
-      achadosTexto.push(
-        `- ${c.contraparte} (versão ${h.versao.numero}, ${h.segmento.local}): ${recortarTrecho(h.segmento.texto, termosBusca, 260).replace(/\s+/g, " ").trim()}`,
-      );
-      if (!citadosBusca.some((x) => x.id === c.id)) {
-        citadosBusca.push({
-          id: c.id,
-          contraparte: c.contraparte,
-          versaoId: h.versao.id,
-          versaoNumero: h.versao.numero,
-        });
-      }
-    }
-  }
+  const { achados: achadosTexto, citadosB: citadosBusca, faltantes } =
+    buscarTrechos(termosBusca);
   if (achadosTexto.length) {
+    const avisoFaltantes =
+      termosBusca.length > 1 && faltantes.length
+        ? `\n\nObservação: não encontrei menção a ${faltantes.map((t) => `"${t}"`).join(", ")} nos trechos encontrados da minuta.`
+        : "";
     return {
-      texto: `Trechos encontrados nas minutas autorizadas:\n${achadosTexto.slice(0, 4).join("\n")}`,
+      texto: `Trechos encontrados nas minutas autorizadas:\n${achadosTexto.slice(0, 4).join("\n")}${avisoFaltantes}`,
       contratosCitados: citadosBusca,
     };
   }
