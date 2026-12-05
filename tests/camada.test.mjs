@@ -154,6 +154,10 @@ test('explicação da IA é descartada se contrariar o veredito, citar documento
     assert.equal(r.conferencia.veredito, 'PENDENTE');
   }
 
+  // explicação como texto solto vira lista
+  const texto = await rodar({ explicacao: 'A versão v4 ainda não tem aprovação do Jurídico [D3].', documentos_citados: 'D3' });
+  assert.deepEqual(texto.explicacao.frases, ['A versão v4 ainda não tem aprovação do Jurídico [D3].']);
+
   // IA fora do ar não derruba a conferência
   const fora = await conferirComExplicacao({ fontes, usuarioId: 'ana.souza', contratoId: ID, agora: AGORA, chamarModelo: async () => { throw new Error('fora do ar'); } });
   assert.equal(fora.conferencia.veredito, 'PENDENTE');

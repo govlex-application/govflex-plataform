@@ -27,6 +27,7 @@ const FERRAMENTA = {
   }
 };
 
+const PRAZO_IA_MS = Number(process.env.PRAZO_IA_MS || 25000);
 const PROIBIDAS = ['liberado', 'autorizado', 'pode enviar', 'pode assinar', 'pode seguir'];
 
 async function clienteBedrock() {
@@ -81,11 +82,19 @@ export async function conferirComExplicacao({ fontes, usuarioId, contratoId, per
   let ia = null;
   try {
     const converse = chamarModelo || await clienteBedrock();
-    const r = await conversar({ converse, fontes, usuarioId, contratoId, pergunta, agora, conferencia });
+    // o veredito já está pronto; a explicação tem prazo pra não segurar a resposta
+    let relogio;
+    const prazo = new Promise((_, recusar) => { relogio = setTimeout(() => recusar(new Error('prazo da IA esgotado')), PRAZO_IA_MS); });
+    const r = await Promise.race([conversar({ converse, fontes, usuarioId, contratoId, pergunta, agora, conferencia }), prazo]).finally(() => clearTimeout(relogio));
     ia = lerJson(r.texto);
-    const frases = [...(ia.explicacao || []), ia.resposta || ''];
+    // o modelo às vezes devolve texto no lugar da lista
+    ia.explicacao = (Array.isArray(ia.explicacao) ? ia.explicacao : [ia.explicacao]).filter((f) => typeof f === 'string' && f.trim());
+    ia.resposta = typeof ia.resposta === 'string' ? ia.resposta : '';
+    ia.documentos_citados = Array.isArray(ia.documentos_citados) ? ia.documentos_citados.map(String) : [];
+    if (!ia.explicacao.length) throw new Error('explicação vazia');
+    const frases = [...ia.explicacao, ia.resposta];
     const ids = new Set(conferencia.documentos.map((d) => d.id));
-    const citados = new Set([...(ia.documentos_citados || []), ...frases.flatMap((f) => f.match(/D\d+/g) || [])]);
+    const citados = new Set([...ia.documentos_citados, ...frases.flatMap((f) => f.match(/D\d+/g) || [])]);
     const invalidos = [...citados].filter((id) => !ids.has(id));
     const texto = frases.join(' ').toLowerCase();
     const proibida = conferencia.veredito === 'LIBERADO' ? null : PROIBIDAS.find((p) => texto.includes(p));
@@ -99,6 +108,6 @@ export async function conferirComExplicacao({ fontes, usuarioId, contratoId, per
 
   const explicacao = descarte
     ? { disponivel: false, frases: [EXPLICACAO_INDISPONIVEL], resposta: null }
-    : { disponivel: true, frases: ia.explicacao || [], resposta: pergunta ? (ia.resposta || null) : null };
+    : { disponivel: true, frases: ia.explicacao, resposta: pergunta ? (ia.resposta || null) : null };
   return { ...base, explicacao, descarte };
 }
