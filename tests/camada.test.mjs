@@ -76,6 +76,12 @@ test('teste 3: aprovação de outro contrato não libera o envio e não vaza dad
   await aplicarCenario(fontes, 1);
   const restaurado = await conferir(fontes);
   assert.equal(restaurado.veredito, 'LIBERADO');
+  // se o cenário 3 sobrescrever a aprovação durante a consulta do Teste 1, lerTrecho recusa o arquivo de outro contrato
+  const docAprovacao = restaurado.documentos.find((d) => d.tipo === 'Aprovação do Jurídico');
+  await aplicarCenario(fontes, 3);
+  const trecho = await lerTrecho({ fontes, conferencia: restaurado, documentoId: docAprovacao.id });
+  assert.ok(trecho.erro);
+  assert.ok(!JSON.stringify(trecho).includes('CTR-2026-0198'));
 });
 
 test('perfil fora da carteira: consulta não permitida e nenhum dado do contrato', async () => {

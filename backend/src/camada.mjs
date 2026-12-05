@@ -350,6 +350,12 @@ export async function lerTrecho({ fontes, conferencia, documentoId, clausula }) 
   if (!doc) return { erro: 'Documento fora da lista desta conferência.' };
   const arquivo = await fontes.ler(doc.chave);
   if (!arquivo) return { erro: 'Documento não encontrado.' };
+  if (doc.chave.startsWith('aprovacoes/')) {
+    const dado = json(arquivo);
+    if (!dado || dado.contratoId !== conferencia.contratoId) {
+      return { erro: 'Documento alterado desde esta conferência. Confira de novo.' };
+    }
+  }
   let texto = arquivo.conteudo;
   if (clausula) {
     if (!doc.chave.startsWith('drive/')) return { erro: 'Só as minutas têm cláusulas.' };

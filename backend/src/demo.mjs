@@ -182,6 +182,12 @@ export async function handler(evento) {
       const doc = c.documentos.find((d) => d.id === String(query.id || ''));
       const fonte = doc ? await fontes.ler(doc.chave) : null;
       if (!fonte) return resposta(404, { erro: 'Documento não encontrado.' });
+      if (doc.chave.startsWith('aprovacoes/')) {
+        const dado = JSON.parse(fonte.conteudo);
+        if (dado.contratoId !== c.contratoId) {
+          return resposta(409, { erro: 'O contrato mudou desde esta conferência. Confira de novo antes de abrir o documento.' });
+        }
+      }
       return resposta(200, {
         titulo: doc.tipo, origem: doc.origem, hashSha256: doc.hashSha256 || null,
         lidoEm: dataHoraBR(new Date().toISOString()), conteudo: fonte.conteudo
