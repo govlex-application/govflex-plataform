@@ -86,7 +86,7 @@ export async function handler(input) {
       ]);
     }
     const user = await autenticar(event);
-    limitar(user, path.endsWith("/comparar"));
+    limitar(user, path.endsWith("/comparar") || path === "/api/consultar");
     if (path === "/api/eu" && method === "GET") return resposta(200, user);
     if (path.startsWith("/api/demo/")) {
       if (!modoDemo()) throw erro(404, "Demonstração desativada.");
@@ -128,7 +128,7 @@ export async function handler(input) {
       );
     if (
       method === "POST" &&
-      /^\/api\/(criar|anexar|politica|comparar|revisar|solicitar|responder|aprovar|revogar|encaminhar)$/.test(
+      /^\/api\/(criar|anexar|politica|comparar|revisar|solicitar|responder|aprovar|revogar|encaminhar|consultar)$/.test(
         path,
       )
     ) {

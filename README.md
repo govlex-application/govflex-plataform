@@ -1,4 +1,4 @@
-# GovFlex
+# GovLex
 
 Revise uma minuta devolvida pelo fornecedor, compare as versões e registre as decisões antes de solicitar aprovação.
 
@@ -140,6 +140,7 @@ Os testes cobrem comparação, DOCX, extração insuficiente, segregação, revo
 ## Estrutura
 
 - backend/src/workspace.mjs: contratos, revisão e regras de aprovação.
+- backend/src/cerebro.mjs: camada de contexto COGFRA e agente de consulta sobre o workspace real.
 - backend/src/documentos.mjs e extracao-worker.mjs: extração e comparação.
 - backend/src/revisao-ia.mjs: contexto, prompt e validação da saída.
 - backend/src/auth.mjs: sessões de demo e JWT corporativo.

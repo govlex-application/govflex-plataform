@@ -158,21 +158,23 @@ function desenharVerificacoes(c) {
   mostrar('informativo', Boolean(c.informativo));
 }
 
-function desenharExplicacao(e) {
+function desenharExplicacao(e, perguntou) {
+  // pergunta feita e resposta descartada: a caixa fica, com o aviso de que a IA não respondeu
+  const semResposta = Boolean(e && perguntou && !e.resposta && !e.foraDoEscopo);
   mostrar('blocoExplicacao', Boolean(e));
-  mostrar('blocoPergunta', Boolean(e && e.disponivel));
+  mostrar('blocoPergunta', Boolean(e && (e.disponivel || perguntou)));
   if (!e) return;
   $('origemIA').textContent = e.modelo ? `Texto gerado agora pelo Claude, no Amazon Bedrock (modelo ${e.modelo}),` : 'Texto gerado por IA';
   const frases = e.frases || [];
   $('explicacao').innerHTML = frases.map((f) => `<li>${esc(f)}</li>`).join('');
   mostrar('explicacao', frases.length > 0);
   $('respostaIA').classList.toggle('fora-do-escopo', Boolean(e.foraDoEscopo));
-  $('respostaIA').textContent = e.resposta || '';
-  mostrar('respostaIA', Boolean(e.resposta));
-  mostrar('formPergunta', e.disponivel || e.foraDoEscopo);
+  $('respostaIA').textContent = semResposta ? 'A IA não respondeu a esta pergunta. O resultado acima não muda.' : e.resposta || '';
+  mostrar('respostaIA', Boolean(e.resposta) || semResposta);
+  mostrar('formPergunta', e.disponivel || e.foraDoEscopo || semResposta);
 }
 
-function desenhar(c) {
+function desenhar(c, perguntou) {
   ultima = c;
   const completo = c.verificacoes.length > 0;
   $('veredito').className = `veredito ${c.veredito}`;
@@ -218,7 +220,7 @@ function desenhar(c) {
       <p>${esc(d.trecho)}</p>
       <button class="link" type="button" data-doc="${esc(d.id)}">Abrir documento</button></li>`).join('');
   }
-  desenharExplicacao(completo ? c.explicacao : null);
+  desenharExplicacao(completo ? c.explicacao : null, perguntou);
 
   mostrar('resultado', true);
   $('veredito').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
@@ -237,7 +239,7 @@ async function conferir(cenario, pergunta) {
     if (cenario) await post('/api/cenario', { cenario });
     const c = await post('/api/conferir', { pergunta: pergunta || undefined });
     ocupado(false);
-    desenhar(c);
+    desenhar(c, Boolean(pergunta));
     if (pergunta) $('blocoPergunta').scrollIntoView({ block: 'center' });
   } catch {
     ocupado(false);

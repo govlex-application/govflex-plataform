@@ -6,9 +6,11 @@ import { erro, perfis } from "./auth.mjs";
 import { extrair, comparar } from "./documentos.mjs";
 import { hash } from "./repositorio.mjs";
 import { analisar } from "./revisao-ia.mjs";
+import { consultarCerebroWorkspace } from "./cerebro.mjs";
 const now = () => new Date().toISOString();
 const id = () => randomUUID();
-const MARCA_DAGUA = "VERSÃO NÃO APROVADA – não use para assinatura";
+const MARCA_NAO_APROVADA = "VERSÃO NÃO APROVADA – não use para assinatura";
+const MARCA_SUPERADA = "VERSÃO SUPERADA – há versão posterior";
 const texto = (value, max = 500) =>
   typeof value === "string" && value.trim() && value.length <= max
     ? value.trim()
@@ -93,11 +95,11 @@ function nomeAutor(v) {
 function mensagemDevolucao(v) {
   return `A versão foi devolvida a ${nomeAutor(v)}. Aguarde a resposta ou uma nova versão.`;
 }
-function nomeComMarcaDagua(nome) {
+function nomeComMarcaDagua(nome, sufixo = "NAO-APROVADA") {
   const ponto = nome.lastIndexOf(".");
   return ponto > 0
-    ? `${nome.slice(0, ponto)}-NAO-APROVADA${nome.slice(ponto)}`
-    : `${nome}-NAO-APROVADA`;
+    ? `${nome.slice(0, ponto)}-${sufixo}${nome.slice(ponto)}`
+    : `${nome}-${sufixo}`;
 }
 function encontrarSecaoFinal(conteudoCorpo) {
   const tags = /<(\/?)w:sectPr(?=[\s>\/])[^>]*?(\/?)>/g;
@@ -126,7 +128,7 @@ function encontrarSecaoFinal(conteudoCorpo) {
     ? secaoFinal
     : null;
 }
-async function aplicarMarcaDagua(v) {
+async function aplicarMarcaDagua(v, MARCA_DAGUA = MARCA_NAO_APROVADA) {
   const bytes = Buffer.from(v.base64, "base64");
   const ext = v.nome.toLowerCase().split(".").pop();
   if (ext === "md" || ext === "txt") {
@@ -225,7 +227,7 @@ export function elegibilidade(c) {
   return {
     pode: true,
     motivo:
-      "O Jurídico aprovou esta versão. Você pode registrar o encaminhamento.",
+      "O Jurídico aprovou esta versão. Confira as condições de envio antes de encaminhar.",
   };
 }
 function summary(c) {
@@ -300,10 +302,15 @@ export async function operar({ repo, user, acao, body, chamarModelo }) {
     let base64 = v.base64;
     let nome = v.nome;
     let aviso;
-    if (!aprovada) {
-      nome = nomeComMarcaDagua(v.nome);
+    // aprovada, mas já existe minuta mais nova: não circula como se fosse o texto em negociação
+    const superada = aprovada && c.versoes.at(-1).id !== v.id;
+    if (!aprovada || superada) {
+      nome = nomeComMarcaDagua(v.nome, superada ? "SUPERADA" : undefined);
       try {
-        const marcada = await aplicarMarcaDagua(v);
+        const marcada = await aplicarMarcaDagua(
+          v,
+          superada ? MARCA_SUPERADA : undefined,
+        );
         if (!marcada) throw new Error("Formato sem suporte.");
         base64 = marcada.toString("base64");
       } catch {
@@ -319,8 +326,61 @@ export async function operar({ repo, user, acao, body, chamarModelo }) {
       segmentos: v.segmentos,
       extracao: v.extracao,
       aprovada,
+      superada,
       aviso,
     };
+  }
+  if (acao === "consultar") {
+    const perguntaRaw =
+      typeof body.pergunta === "string" && body.pergunta.trim()
+        ? body.pergunta.trim()
+        : "Este contrato está pronto para encaminhamento?";
+    if (perguntaRaw.length > 500)
+      throw erro(400, "A pergunta pode ter até 500 caracteres.");
+    const resultado = await consultarCerebroWorkspace({
+      state,
+      user,
+      contratoId: c.id,
+      pergunta: perguntaRaw,
+      chamarModelo,
+    });
+    const detalheEvento = {
+      consultaId: resultado.id,
+      pergunta: perguntaRaw,
+      decisao: resultado.decisaoCamada,
+      recomendacao: resultado.recomendacaoFinal,
+      modo: resultado.modo,
+      evidencias: resultado.resposta.evidencias_usadas,
+    };
+    let salvo = false;
+    for (let tentativa = 0; tentativa < 3; tentativa += 1) {
+      const atualState = tentativa === 0 ? state : await repo.ler(user.organizacao);
+      const contratoAtual = acessar(atualState, user, c.id);
+      registrar(atualState, user, contratoAtual, "consulta_cerebro", detalheEvento);
+      if (
+        Buffer.byteLength(JSON.stringify(atualState)) > 40 * 1024 * 1024 ||
+        atualState.eventos.length > 10000
+      ) {
+        throw erro(
+          413,
+          "Limite de armazenamento do piloto. Exporte os dados antes de ampliar o uso.",
+        );
+      }
+      try {
+        await gravar(repo, atualState, user);
+        salvo = true;
+        break;
+      } catch (e) {
+        if (e.status !== 409) throw e;
+      }
+    }
+    if (!salvo) {
+      throw erro(
+        409,
+        "Outra pessoa alterou os dados durante a consulta. Tente novamente.",
+      );
+    }
+    return resultado;
   }
   // Every mutation includes the revision read by the client. No stale approvals or silent overwrites.
   if (body.revisao !== state.revisao)
