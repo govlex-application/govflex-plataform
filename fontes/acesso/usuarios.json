@@ -1,0 +1,7 @@
+{
+  "usuarios": [
+    { "id": "ana.souza", "nome": "Ana Souza", "area": "Jurídico", "papel": "analista_juridico", "carteiras": ["Fornecedores TI"], "podeEnviarParaAssinatura": true },
+    { "id": "joao.prado", "nome": "João Prado", "area": "Compras", "papel": "comprador", "carteiras": ["Fornecedores TI"], "podeEnviarParaAssinatura": false },
+    { "id": "carla.mendes", "nome": "Carla Mendes", "area": "Marketing", "papel": "analista_marketing", "carteiras": ["Agências"], "podeEnviarParaAssinatura": false }
+  ]
+}

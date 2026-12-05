@@ -1,0 +1,94 @@
+<!doctype html>
+<!-- R² Solutions Group – Tech & Consulting -->
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GovFlex · Contrato autorizado para assinatura?</title>
+  <link rel="stylesheet" href="estilo.css" />
+</head>
+<body>
+  <header class="topo">
+    <div>
+      <strong>GovFlex</strong> <span class="sub">cérebro de contratos · Nimbus Varejo (fictícia)</span>
+    </div>
+    <label class="usuario">Consultando como
+      <select id="usuario"></select>
+    </label>
+  </header>
+
+  <main>
+    <section class="cartao caso">
+      <div>
+        <p class="rotulo">Caso</p>
+        <h1>CTR-2026-0147 · DataPonte Tecnologia</h1>
+        <p class="sub">Serviços de nuvem para o e-commerce · R$ 1.200.000,00 · carteira Fornecedores TI</p>
+      </div>
+      <div class="estado">
+        <div><span class="rotulo">Versão vigente no sistema de contratos</span><b id="versaoVigente">…</b></div>
+        <div><span class="rotulo">Status</span><b id="statusAssinatura">…</b></div>
+      </div>
+    </section>
+
+    <section class="cartao testes">
+      <div class="linha">
+        <button id="teste1" class="secundario">Teste 1 · Contrato v3 + aprovação da v3</button>
+        <button id="teste2" class="secundario">Teste 2 · Sistema muda para v4, aprovação continua da v3</button>
+      </div>
+      <form id="formPergunta" class="linha">
+        <input id="pergunta" value="Este contrato está autorizado para assinatura?" maxlength="500" />
+        <button type="submit" id="perguntar">Perguntar à IA</button>
+      </form>
+      <p id="carregando" class="sub oculto">A IA está consultando a camada de contexto…</p>
+    </section>
+
+    <section id="resultado" class="grade oculto">
+      <div class="cartao">
+        <p class="rotulo">Recomendação</p>
+        <div id="selo" class="selo"></div>
+        <p id="resumo" class="resumo"></p>
+        <ul id="justificativa" class="lista"></ul>
+        <div id="alertas"></div>
+        <p id="proximoPasso" class="proximo"></p>
+        <div class="linha acao">
+          <button id="enviar" class="perigo">Enviar para assinatura</button>
+          <span id="retornoAcao" class="sub"></span>
+        </div>
+        <p class="meta" id="metaIA"></p>
+      </div>
+
+      <div class="cartao">
+        <p class="rotulo">Controles aplicados em código (COGFRA)</p>
+        <ul id="controles" class="controles"></ul>
+      </div>
+
+      <div class="cartao largo">
+        <p class="rotulo">Evidências entregues à IA</p>
+        <div id="evidencias" class="evidencias"></div>
+        <div id="mudancas"></div>
+      </div>
+    </section>
+
+    <section class="cartao largo">
+      <div class="linha entre">
+        <p class="rotulo">Registro dos testes (entrada, esperado, observado, fonte)</p>
+        <button id="atualizarTrilha" class="link">atualizar</button>
+      </div>
+      <div class="tabela"><table id="tabelaTestes"><thead><tr>
+        <th>Quando</th><th>Rodada</th><th>Quem</th><th>Entrada</th><th>Esperado</th><th>Camada</th><th>IA</th><th>Fontes (versão do objeto)</th>
+      </tr></thead><tbody></tbody></table></div>
+      <p class="rotulo">Trilha de auditoria</p>
+      <ul id="trilha" class="trilha"></ul>
+    </section>
+  </main>
+
+  <dialog id="modalFonte">
+    <div class="linha entre"><b id="tituloFonte"></b><button id="fecharFonte" class="link">fechar</button></div>
+    <p class="meta" id="metaFonte"></p>
+    <pre id="conteudoFonte"></pre>
+  </dialog>
+
+  <footer>Dados sintéticos para o BLIS II. Login simulado pelo seletor de usuário. Fontes: S3 versionado · Camada: Lambda · IA: Claude no Amazon Bedrock · Trilha: DynamoDB.<br>R² Solutions Group – Tech &amp; Consulting</footer>
+  <script src="app.js" type="module"></script>
+</body>
+</html>

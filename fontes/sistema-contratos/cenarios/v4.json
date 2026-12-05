@@ -1,0 +1,29 @@
+{
+  "contratoId": "CTR-2026-0147",
+  "objeto": "Serviços de nuvem para o e-commerce",
+  "contraparte": "DataPonte Tecnologia Ltda.",
+  "carteira": "Fornecedores TI",
+  "valor": 1200000,
+  "moeda": "BRL",
+  "statusAssinatura": "aguardando_envio",
+  "versaoVigente": "v4",
+  "atualizadoEm": "2026-12-05T16:35:00-03:00",
+  "atualizadoPor": "joao.prado (Compras)",
+  "versoes": [
+    {
+      "versao": "v3",
+      "arquivo": "drive/CTR-2026-0147_v3.md",
+      "hashSha256": "3d6cd9ea75d3f3b6ae9a5847fe9dbeef284f88313e1e76cf6a0a0885a2aa774e",
+      "registradaEm": "2026-12-03T18:20:00-03:00",
+      "situacao": "substituida"
+    },
+    {
+      "versao": "v4",
+      "arquivo": "drive/CTR-2026-0147_v4.md",
+      "hashSha256": "4df42141ff245b6f474603fa934b193978bdd30dcee02544597828d715ab9311",
+      "registradaEm": "2026-12-05T16:35:00-03:00",
+      "situacao": "vigente",
+      "motivo": "Ajuste comercial pedido pela DataPonte (cláusulas 9, 11 e 14)"
+    }
+  ]
+}

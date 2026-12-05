@@ -1,0 +1,93 @@
+// R² Solutions Group – Tech & Consulting
+// Acesso às fontes. Na AWS lê do S3 versionado; local e nos testes usa memória.
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+
+export const CHAVE_REGISTRO = (id) => `sistema-contratos/${id}.json`;
+export const CHAVE_CENARIO = (versao) => `sistema-contratos/cenarios/${versao}.json`;
+
+export const ORIGENS = {
+  'sistema-contratos/': 'Sistema de contratos (simulado)',
+  'drive/': 'Google Drive (simulado)',
+  'email/': 'E-mail corporativo (export simulado)',
+  'slack/': 'Slack (export simulado)',
+  'politicas/': 'Política interna (simulada)',
+  'acesso/': 'Cadastro de acesso (simulado)'
+};
+
+export function origemDe(chave) {
+  const prefixo = Object.keys(ORIGENS).find((p) => chave.startsWith(p));
+  return prefixo ? ORIGENS[prefixo] : 'Desconhecida';
+}
+
+function listarArquivos(dir) {
+  return readdirSync(dir).flatMap((nome) => {
+    const caminho = join(dir, nome);
+    return statSync(caminho).isDirectory() ? listarArquivos(caminho) : [caminho];
+  });
+}
+
+// cada escrita gera uma "versão" nova, igual ao S3 versionado
+export function fontesEmMemoria(dirBase, registroInicial = 'v3') {
+  const objetos = new Map();
+  let contador = 0;
+  const gravar = (chave, conteudo) => {
+    contador += 1;
+    objetos.set(chave, {
+      conteudo,
+      versaoObjeto: `mem-${contador}`,
+      gravadoEm: new Date(Date.UTC(2026, 11, 5, 12, 0, contador)).toISOString()
+    });
+  };
+  for (const arq of listarArquivos(dirBase)) {
+    gravar(relative(dirBase, arq).split('\\').join('/'), readFileSync(arq, 'utf8'));
+  }
+  const cenario = objetos.get(CHAVE_CENARIO(registroInicial));
+  if (cenario) gravar(CHAVE_REGISTRO('CTR-2026-0147'), cenario.conteudo);
+
+  return {
+    async ler(chave) {
+      const obj = objetos.get(chave);
+      if (!obj) return null;
+      return { chave, conteudo: obj.conteudo, versaoObjeto: obj.versaoObjeto, gravadoEm: obj.gravadoEm };
+    },
+    async listar(prefixo) {
+      return [...objetos.keys()].filter((k) => k.startsWith(prefixo)).sort();
+    },
+    async escrever(chave, conteudo) {
+      gravar(chave, conteudo);
+      return { chave, versaoObjeto: objetos.get(chave).versaoObjeto };
+    }
+  };
+}
+
+export async function fontesS3(bucket) {
+  const { S3Client, GetObjectCommand, ListObjectsV2Command, PutObjectCommand } = await import('@aws-sdk/client-s3');
+  const s3 = new S3Client({});
+  return {
+    async ler(chave) {
+      try {
+        const r = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: chave }));
+        return {
+          chave,
+          conteudo: await r.Body.transformToString('utf-8'),
+          versaoObjeto: r.VersionId || null,
+          gravadoEm: r.LastModified ? r.LastModified.toISOString() : null
+        };
+      } catch (erro) {
+        if (erro.name === 'NoSuchKey') return null;
+        throw erro;
+      }
+    },
+    async listar(prefixo) {
+      const r = await s3.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: prefixo }));
+      return (r.Contents || []).map((o) => o.Key).sort();
+    },
+    async escrever(chave, conteudo) {
+      const r = await s3.send(new PutObjectCommand({
+        Bucket: bucket, Key: chave, Body: conteudo, ContentType: 'application/json; charset=utf-8'
+      }));
+      return { chave, versaoObjeto: r.VersionId || null };
+    }
+  };
+}
