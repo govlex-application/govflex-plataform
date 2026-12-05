@@ -16,8 +16,12 @@ PAPEL=arn:aws:iam::$CONTA:role/govflex-lambda-role
 echo "> fontes em s3://$FONTES"
 # as fontes que mudam com o cenário ficam em cenarios/N e são copiadas para a chave ativa
 aws s3 sync fontes "s3://$FONTES" --only-show-errors
-# só na primeira vez: um novo deploy não pode apagar um envio já registrado
-if ! aws s3api head-object --bucket "$FONTES" --key sistema-contratos/CTR-2026-0147.json >/dev/null 2>&1; then
+# o cenário 1 só é aplicado na primeira vez: um novo deploy não pode apagar um envio já registrado,
+# e quando a minuta publicada mudou: o cadastro ativo antigo teria outro código de integridade
+ATIVO=$(aws s3 cp "s3://$FONTES/sistema-contratos/CTR-2026-0147.json" - 2>/dev/null || true)
+HASH_V3=$(sha256sum fontes/drive/CTR-2026-0147_v3.md | cut -d' ' -f1)
+if [ -z "$ATIVO" ] || ! printf '%s' "$ATIVO" | grep -q "$HASH_V3"; then
+  echo "> cenário 1 aplicado (primeira vez ou minuta alterada)"
   aws s3 cp fontes/cenarios/1 "s3://$FONTES/" --recursive --only-show-errors
 fi
 
