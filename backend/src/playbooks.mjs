@@ -108,7 +108,7 @@ const PLAYBOOKS_LIST = [
         riscoPadrao: "medio",
         areaAdicional: "Marketing",
         gatilhos: [
-          /veicula[çc][ãa]o|publica[çc][ãa]o|aprova[çc][ãa]o de pe[çc]as|aprova[çc][ãa]o formal|cronograma de campanha|campanha/i,
+          /veicula[çc][ãa]o|publica[çc][ãa]o|aprova[çc][ãa]o de pe[çc]as|aprova[çc][ãa]o formal|cronograma|campanha/i,
         ],
         padrao:
           "Nenhuma peça pode ser veiculada sem aprovação escrita da área de Marketing.",
@@ -203,19 +203,9 @@ export function classificarAlteracao(alteracao, carteira) {
   const texto = [alteracao.antes?.texto || "", alteracao.depois?.texto || ""]
     .join("\n")
     .trim();
-  const textoAlterado = Array.isArray(alteracao.redline)
-    ? alteracao.redline
-        .filter((t) => t.tipo === "removido" || t.tipo === "incluido")
-        .map((t) => t.texto)
-        .join(" ")
-        .trim()
-    : "";
-  const clausula =
-    (textoAlterado &&
-      pb.clausulas.find((c) =>
-        c.gatilhos.some((rx) => rx.test(textoAlterado)),
-      )) ||
-    pb.clausulas.find((c) => c.gatilhos.some((rx) => rx.test(texto)));
+  const clausula = pb.clausulas.find((c) =>
+    c.gatilhos.some((rx) => rx.test(texto)),
+  );
   if (clausula) {
     return {
       risco: alteracao.tipo === "remocao" ? "alto" : clausula.riscoPadrao,
@@ -340,7 +330,7 @@ export function extrairObrigacoes(texto = "") {
     {
       tipo: "rescisao",
       titulo: "Aviso prévio de rescisão",
-      rx: /(rescis[ãa]o|rescind(?:ir|a|ido|ida)?|resili[çc][ãa]o|resilir|den[úu]ncia)[^.;\n]{0,100}?(\d+\s*(?:\([^)]+\)\s*)?dias)/i,
+      rx: /(rescis[ãa]o|rescind(?:ir|a|ido|ida)?|resili[çc][ãa]o|resilir|den[úu]ncia)[^.;\n]{0,100}?(?:aviso pr[ée]vio|anteced[êe]ncia|notifica[çc][ãa]o)[^.;\n]{0,40}?(\d+\s*(?:\([^)]+\)\s*)?dias)/i,
     },
     {
       tipo: "nao_renovacao",

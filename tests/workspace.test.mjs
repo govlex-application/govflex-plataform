@@ -1420,11 +1420,10 @@ test("parecer_area bloqueia solicitante e impede outro revisor de sobrescrever r
   assert.equal(dpo.decisao, "ciente");
 });
 
-test("trilha jurídica volta a pendente ao trocar orientação e Agências classifica pagamento para Finanças", async () => {
-  const { classificarAlteracao, calcularTrilhasAprovacao } = await import(
-    "../backend/src/playbooks.mjs"
-  );
-  const cls = classificarAlteracao(
+test("trilha jurídica volta a pendente ao trocar orientação e Agências/Logística classificam corretamente", async () => {
+  const { classificarAlteracao, calcularTrilhasAprovacao, extrairObrigacoes } =
+    await import("../backend/src/playbooks.mjs");
+  const clsPag = classificarAlteracao(
     {
       tipo: "alteracao",
       antes: {
@@ -1438,8 +1437,44 @@ test("trilha jurídica volta a pendente ao trocar orientação e Agências class
     },
     "Agências",
   );
-  assert.equal(cls.clausulaId, "PB-AG-PAG");
-  assert.equal(cls.areaAdicional, "Finanças");
+  assert.equal(clsPag.clausulaId, "PB-AG-PAG");
+  assert.equal(clsPag.areaAdicional, "Finanças");
+
+  const clsCron = classificarAlteracao(
+    {
+      tipo: "alteracao",
+      antes: { texto: "O cronograma de entrega dos materiais será de 10 dias." },
+      depois: { texto: "O cronograma de entrega dos materiais será de 20 dias." },
+    },
+    "Agências",
+  );
+  assert.equal(clsCron.clausulaId, "PB-AG-APROV");
+  assert.equal(clsCron.areaAdicional, "Marketing");
+
+  const clsSeg = classificarAlteracao(
+    {
+      tipo: "alteracao",
+      antes: { texto: "O seguro cobre a coleta e o transporte da carga." },
+      depois: { texto: "O seguro cobre a entrega da carga." },
+      redline: [
+        { tipo: "igual", texto: "O seguro cobre a " },
+        { tipo: "removido", texto: "coleta e o transporte" },
+        { tipo: "incluido", texto: "entrega" },
+        { tipo: "igual", texto: " da carga." },
+      ],
+    },
+    "Logística",
+  );
+  assert.equal(clsSeg.clausulaId, "PB-LOG-AVARIA");
+  assert.equal(clsSeg.areaAdicional, "Operações / Seguros");
+
+  const obsAtraso = extrairObrigacoes(
+    "A Contratante poderá rescindir o contrato por atraso superior a 15 dias.",
+  );
+  assert.equal(
+    obsAtraso.find((o) => o.tipo === "rescisao"),
+    undefined,
+  );
 
   const trilhas = calcularTrilhasAprovacao({
     carteira: "Fornecedores TI",
