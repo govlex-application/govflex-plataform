@@ -559,6 +559,45 @@ test("DOCX sem aprovação recebe marca d'água no início e no fim", async () =
   assert.equal(xml.match(/VERSÃO NÃO APROVADA – não use para assinatura/g).length, 2);
 });
 
+test("marca d'água DOCX mantém sectPr como último filho", async () => {
+  const secoes = [
+    '<w:sectPr w:rsidR="1"/>',
+    "<w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/></w:sectPr>",
+  ];
+  for (const secao of secoes) {
+    const zip = new JSZip();
+    zip.file(
+      "[Content_Types].xml",
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+    );
+    zip.file(
+      "word/document.xml",
+      `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Texto repetido do contrato.</w:t></w:r></w:p>${secao}</w:body></w:document>`,
+    );
+    const bytes = await zip.generateAsync({ type: "nodebuffer" });
+    const c = await create();
+    const minuta = await op("anexar", {
+      contratoId: c.id,
+      nome: "minuta.docx",
+      base64: bytes.toString("base64"),
+    });
+    const documento = await op("documento", {
+      contratoId: c.id,
+      versaoId: minuta.versoes[0].id,
+    });
+    const marcado = await JSZip.loadAsync(
+      Buffer.from(documento.base64, "base64"),
+    );
+    const xml = await marcado.file("word/document.xml").async("string");
+    const corpo = xml.match(/<w:body(?:\s[^>]*)?>([\s\S]*?)<\/w:body>/)[1];
+    assert.ok(corpo.trim().endsWith(secao));
+    assert.equal(
+      xml.match(/VERSÃO NÃO APROVADA – não use para assinatura/g).length,
+      2,
+    );
+  }
+});
+
 test("PDF sem aprovação mantém páginas e inclui marca d'água", async () => {
   const bytes = makePdf(
     "Pagamento em trinta dias apos recebimento da nota fiscal do fornecedor.",

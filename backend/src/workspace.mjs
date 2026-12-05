@@ -95,8 +95,20 @@ async function aplicarMarcaDagua(v) {
     if (!corpo || !xml.includes("</w:body>"))
       throw new Error("Estrutura DOCX inválida.");
     const paragrafo = `<w:p><w:r><w:rPr><w:b/><w:color w:val="C00000"/></w:rPr><w:t>${MARCA_DAGUA}</w:t></w:r></w:p>`;
-    xml = xml.replace(corpo[0], `${corpo[0]}${paragrafo}`);
-    xml = xml.replace("</w:body>", `${paragrafo}</w:body>`);
+    const inicioCorpo = corpo.index + corpo[0].length;
+    const fimCorpo = xml.indexOf("</w:body>", inicioCorpo);
+    const conteudoCorpo = xml.slice(inicioCorpo, fimCorpo);
+    const secaoFinal = conteudoCorpo.match(
+      /<w:sectPr\b(?:[^>]*\/>|[^>]*>[\s\S]*?<\/w:sectPr>)\s*$/,
+    );
+    xml = `${xml.slice(0, inicioCorpo)}${paragrafo}${xml.slice(inicioCorpo)}`;
+    if (secaoFinal) {
+      const posicaoSecao = inicioCorpo + secaoFinal.index + paragrafo.length;
+      xml = `${xml.slice(0, posicaoSecao)}${paragrafo}${xml.slice(posicaoSecao)}`;
+    } else {
+      const fimComMarca = xml.indexOf("</w:body>", inicioCorpo);
+      xml = `${xml.slice(0, fimComMarca)}${paragrafo}${xml.slice(fimComMarca)}`;
+    }
     zip.file("word/document.xml", xml);
     return zip.generateAsync({ type: "nodebuffer" });
   }
