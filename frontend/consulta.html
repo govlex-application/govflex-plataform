@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#F1F5F9" />
+  <meta name="theme-color" content="#CFDDEB" />
   <title>GovLex: consulta jurídica</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -15,7 +15,17 @@
 <body>
   <header class="topo">
     <img class="logo" src="consulta/govlex-logo.svg" alt="GovLex" width="173" height="48" />
-    <div id="modoSimulado" class="selo-modo oculto" role="note">Modo simulado · dados fictícios</div>
+    <div id="modoSimulado" class="selo-modo vidro oculto" role="note"><span class="ponto" aria-hidden="true"></span>Modo simulado · dados fictícios</div>
+    <details id="painelSimulacao" class="simulacao oculto">
+      <summary class="vidro">Simulação local<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+      <div class="simulacao-painel vidro">
+        <label>Cenário e perfil
+          <select id="simCenario"></select>
+        </label>
+        <label class="caixa"><input type="checkbox" id="simErro" /> Simular erro de conexão</label>
+        <p class="simulacao-aviso">Só para demonstração. Esta troca de perfil não é controle de acesso: no app conectado, o perfil vem da sessão e a resposta vem do backend.</p>
+      </div>
+    </details>
     <div class="perfil vidro" aria-live="polite">
       <svg class="perfil-icone" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
       <span>
@@ -24,15 +34,6 @@
       </span>
     </div>
   </header>
-
-  <section id="painelSimulacao" class="simulacao oculto" aria-labelledby="simTitulo">
-    <p id="simTitulo" class="simulacao-titulo">Simulação local</p>
-    <label>Cenário e perfil
-      <select id="simCenario"></select>
-    </label>
-    <label class="caixa"><input type="checkbox" id="simErro" /> Simular erro de conexão</label>
-    <p class="simulacao-aviso">Só para demonstração. Esta troca de perfil não é controle de acesso: no app conectado, o perfil vem da sessão e a resposta vem do backend.</p>
-  </section>
 
   <main class="grade">
     <section class="consulta vidro" aria-labelledby="tituloConsulta">
@@ -46,10 +47,32 @@
         </form>
       </div>
       <figure class="camadas" aria-label="A resposta passa por fontes, contexto e IA">
-        <svg viewBox="0 0 240 220" aria-hidden="true">
-          <path class="camada c3" d="M20 150 120 200 220 150 120 100Z"/>
-          <path class="camada c2" d="M20 110 120 160 220 110 120 60Z"/>
-          <path class="camada c1" d="M20 70 120 120 220 70 120 20Z"/>
+        <svg viewBox="0 0 240 240" aria-hidden="true">
+          <defs>
+            <linearGradient id="gTopo1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity=".2"/></linearGradient>
+            <linearGradient id="gTopo2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#BFDBFE" stop-opacity=".8"/><stop offset="1" stop-color="#60A5FA" stop-opacity=".35"/></linearGradient>
+            <linearGradient id="gTopo3" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3B6F9E" stop-opacity=".85"/><stop offset="1" stop-color="#1E4468" stop-opacity=".7"/></linearGradient>
+            <radialGradient id="gSombra"><stop offset="0" stop-color="#0F253D" stop-opacity=".28"/><stop offset="1" stop-color="#0F253D" stop-opacity="0"/></radialGradient>
+          </defs>
+          <ellipse cx="120" cy="222" rx="104" ry="16" fill="url(#gSombra)"/>
+          <g class="placa p3">
+            <path class="lado-e" d="M20 160 120 210 120 224 20 174Z"/>
+            <path class="lado-d" d="M220 160 120 210 120 224 220 174Z"/>
+            <path class="topo-placa" d="M20 160 120 210 220 160 120 110Z"/>
+            <path class="reflexo" d="M28 160 120 114 212 160"/>
+          </g>
+          <g class="placa p2">
+            <path class="lado-e" d="M20 112 120 162 120 176 20 126Z"/>
+            <path class="lado-d" d="M220 112 120 162 120 176 220 126Z"/>
+            <path class="topo-placa" d="M20 112 120 162 220 112 120 62Z"/>
+            <path class="reflexo" d="M28 112 120 66 212 112"/>
+          </g>
+          <g class="placa p1">
+            <path class="lado-e" d="M20 64 120 114 120 128 20 78Z"/>
+            <path class="lado-d" d="M220 64 120 114 120 128 220 78Z"/>
+            <path class="topo-placa" d="M20 64 120 114 220 64 120 14Z"/>
+            <path class="reflexo" d="M28 64 120 18 212 64"/>
+          </g>
         </svg>
         <figcaption>
           <span class="etiqueta escura">Fontes</span>
