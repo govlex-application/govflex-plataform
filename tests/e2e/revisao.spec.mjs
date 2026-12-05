@@ -10,9 +10,14 @@ test("revisão, aprovação por outra pessoa, encaminhamento e carteira restrita
   await expect(
     page.getByRole("heading", { name: "Contratos", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Carregar exemplo fictício" }).click();
+  await page
+    .getByRole("button", { name: "Carregar exemplos das suas carteiras" })
+    .click();
   await expect(
     page.getByRole("heading", { name: "DataPonte Tecnologia (fictícia)" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /TransLeste Logística \(fictícia\)/ }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Comparar e analisar" }).click();
   await expect(
@@ -70,6 +75,17 @@ test("revisão, aprovação por outra pessoa, encaminhamento e carteira restrita
   await expect(page.getByText("Nenhum contrato neste filtro.")).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "DataPonte Tecnologia (fictícia)" }),
+  ).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Carregar exemplos das suas carteiras" })
+    .click();
+  await expect(
+    page.getByRole("heading", {
+      name: "Faro Criativo Comunicação (fictícia)",
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "TransLeste Logística (fictícia)" }),
   ).toHaveCount(0);
   expect(errors).toEqual([]);
 });
