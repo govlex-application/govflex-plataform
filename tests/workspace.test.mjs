@@ -518,6 +518,19 @@ test("documento aprovado baixa original; versões sem aprovação recebem marca 
   assert.equal(aprovado.aprovada, true);
   assert.equal(aprovado.base64, original);
 
+  // minuta mais nova anexada: a aprovada anterior passa a sair marcada como superada
+  await op("anexar", { contratoId: c.id, ...base(textoB) });
+  const superada = await op("documento", {
+    contratoId: c.id,
+    versaoId: c.versoes[0].id,
+  });
+  assert.equal(superada.superada, true);
+  assert.match(superada.nome, /-SUPERADA\.md$/);
+  assert.match(
+    Buffer.from(superada.base64, "base64").toString(),
+    /^VERSÃO SUPERADA – há versão posterior/,
+  );
+
   const novo = await create();
   const minuta = await op("anexar", {
     contratoId: novo.id,

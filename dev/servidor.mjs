@@ -62,5 +62,5 @@ createServer(async (req, res) => {
     res.end("Arquivo não encontrado.");
   }
 }).listen(porta, "127.0.0.1", () =>
-  console.log(`GovFlex: http://localhost:${porta}`),
+  console.log(`GovLex: http://localhost:${porta}`),
 );
