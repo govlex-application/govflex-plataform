@@ -95,7 +95,7 @@ export async function handler(evento) {
       if (!temAcesso(c)) {
         return resposta(403, { ok: false, mensagem: 'Seu perfil não tem acesso a este contrato.' });
       }
-      const n = Number(corpo.cenario) === 2 ? 2 : 1;
+      const n = [1, 2, 3].includes(Number(corpo.cenario)) ? Number(corpo.cenario) : 1;
       await aplicarCenario(fontes, n);
       await trilha.registrar({ tipo: 'cenario', usuarioId, contratoId, texto: `${nomeDe(c.usuario)} alterou o cenário da demonstração: Teste ${n}.` });
       return resposta(200, { ok: true, cenario: n });
@@ -141,10 +141,20 @@ export async function handler(evento) {
       // o registro de envio amarra arquivo, aprovações, política e signatários
       const atual = await fontes.ler(CHAVE_REGISTRO(contratoId));
       const cadastro = JSON.parse(atual.conteudo);
-      // se o cadastro mudou entre a conferência e a gravação, o envio não vale
+      // se o cadastro ou a aprovação mudou entre a conferência e a gravação, o envio não vale
       const versaoAtual = cadastro.versoes.find((v) => v.versao === cadastro.versaoFinal);
-      if (cadastro.versaoFinal !== c.contrato.versaoFinal || versaoAtual?.hashSha256 !== c.contrato.hashSha256 || cadastro.statusAssinatura === 'enviado') {
-        const motivo = 'O cadastro do contrato mudou durante o envio. Confira de novo.';
+      const docAprov = c.documentos.find((d) => d.tipo === 'Aprovação do Jurídico');
+      const aprovAtual = docAprov ? await fontes.ler(docAprov.chave) : null;
+      const apjAtual = aprovAtual ? JSON.parse(aprovAtual.conteudo) : null;
+      const aprovacaoValida = Boolean(
+        apjAtual &&
+        apjAtual.contratoId === contratoId &&
+        apjAtual.situacao === 'ativa' &&
+        apjAtual.versao === c.contrato.versaoFinal &&
+        apjAtual.hashSha256 === c.contrato.hashSha256
+      );
+      if (!aprovacaoValida || cadastro.versaoFinal !== c.contrato.versaoFinal || versaoAtual?.hashSha256 !== c.contrato.hashSha256 || cadastro.statusAssinatura === 'enviado') {
+        const motivo = 'O cadastro ou a aprovação do contrato mudou durante o envio. Confira de novo.';
         await trilha.registrar({ tipo: 'recusa', usuarioId, contratoId, texto: `Envio recusado a ${quem}: ${motivo}` });
         return resposta(409, { enviado: false, mensagem: `Envio recusado. ${motivo}` });
       }
@@ -182,6 +192,12 @@ export async function handler(evento) {
       const doc = c.documentos.find((d) => d.id === String(query.id || ''));
       const fonte = doc ? await fontes.ler(doc.chave) : null;
       if (!fonte) return resposta(404, { erro: 'Documento não encontrado.' });
+      if (doc.chave.startsWith('aprovacoes/')) {
+        const dado = JSON.parse(fonte.conteudo);
+        if (dado.contratoId !== c.contratoId) {
+          return resposta(409, { erro: 'O contrato mudou desde esta conferência. Confira de novo antes de abrir o documento.' });
+        }
+      }
       return resposta(200, {
         titulo: doc.tipo, origem: doc.origem, hashSha256: doc.hashSha256 || null,
         lidoEm: dataHoraBR(new Date().toISOString()), conteudo: fonte.conteudo

@@ -63,6 +63,27 @@ test('teste 2: versão final passa a v4 com aprovação da v3: duas pendências'
   assert.equal(r.validadeDaLiberacao, null);
 });
 
+test('teste 3: aprovação de outro contrato não libera o envio e não vaza dados do outro contrato', async () => {
+  const fontes = fontesEmMemoria(DIR);
+  await aplicarCenario(fontes, 3);
+  const r = await conferir(fontes);
+  assert.equal(r.veredito, 'PENDENTE');
+  assert.deepEqual(r.pendencias.map((p) => p.codigo), ['P-SEM-APROVACAO']);
+  assert.equal(estado(r, 'J1'), 'pendente');
+  for (const id of ['M1', 'M2', 'M3', 'M4', 'N1', 'K1', 'R1', 'R2', 'R3']) assert.equal(estado(r, id), 'conferido', id);
+  assert.ok(!JSON.stringify(r).includes('CTR-2026-0198'));
+  // voltar para o cenário 1 restaura a aprovação do contrato atual
+  await aplicarCenario(fontes, 1);
+  const restaurado = await conferir(fontes);
+  assert.equal(restaurado.veredito, 'LIBERADO');
+  // se o cenário 3 sobrescrever a aprovação durante a consulta do Teste 1, lerTrecho recusa o arquivo de outro contrato
+  const docAprovacao = restaurado.documentos.find((d) => d.tipo === 'Aprovação do Jurídico');
+  await aplicarCenario(fontes, 3);
+  const trecho = await lerTrecho({ fontes, conferencia: restaurado, documentoId: docAprovacao.id });
+  assert.ok(trecho.erro);
+  assert.ok(!JSON.stringify(trecho).includes('CTR-2026-0198'));
+});
+
 test('perfil fora da carteira: consulta não permitida e nenhum dado do contrato', async () => {
   const r = await conferir(await cenario2(), 'carla.mendes');
   assert.equal(r.veredito, 'SEM_ACESSO');
@@ -283,6 +304,31 @@ test('envio: recusado com pendência, sem permissão e sem acesso; aceito uma ve
   await chamar('POST', '/api/cenario', { usuarioId: 'ana.souza', cenario: 1 });
   r = await chamar('POST', '/api/conferir', { usuarioId: 'ana.souza' });
   assert.equal(r.veredito, 'LIBERADO');
+});
+
+test('envio: recusa com 409 se a aprovação mudar para outro contrato durante o envio', async () => {
+  const base = fontesEmMemoria(DIR);
+  let trocou = false;
+  const fontes = {
+    listar: (p) => base.listar(p),
+    escrever: (k, c) => base.escrever(k, c),
+    async ler(chave) {
+      if (chave === CHAVE_REGISTRO(ID)) {
+        if (trocou) await aplicarCenario(base, 3);
+        else trocou = true;
+      }
+      return base.ler(chave);
+    },
+  };
+  configurar({ fontes, trilha: trilhaEmMemoria(), relogio: () => AGORA, chamarModelo: iaSimulada({ explicacao: ['Ok [D1].'], documentos_citados: ['D1'] }) });
+  const resp = await handler({
+    rawPath: '/api/enviar',
+    requestContext: { http: { method: 'POST' } },
+    body: JSON.stringify({ usuarioId: 'ana.souza' }),
+  });
+  assert.equal(resp.statusCode, 409);
+  const cadastro = JSON.parse((await base.ler(CHAVE_REGISTRO(ID))).conteudo);
+  assert.equal(cadastro.statusAssinatura, 'aguardando_envio');
 });
 
 test('perfil sem acesso não recebe dado do contrato em nenhuma rota', async () => {
