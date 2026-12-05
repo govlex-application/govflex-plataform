@@ -32,18 +32,29 @@ main { max-width:1080px; margin:0 auto; padding:24px 16px 8px; display:flex; fle
 .rodada { text-align:left; display:flex; flex-direction:column; gap:2px; background:var(--papel); color:var(--tinta); border:2px solid var(--tinta); border-radius:6px; padding:12px 14px; min-height:64px; }
 .rodada b { font-family:var(--titulo); font-size:1.1rem; }
 .rodada span { color:var(--suave); font-size:.92rem; }
+.rodada.destaque { background:var(--tinta); color:#fff; }
+.rodada.destaque span { color:#d5d8e6; }
+.comeco { color:var(--suave); max-width:60ch; margin-top:-20px; }
+.espera { background:var(--papel); border-radius:6px; padding:22px 16px; }
+.espera-texto { font-family:var(--titulo); font-weight:700; font-size:1.3rem; }
+.espera.erro .espera-texto { color:var(--vinho); }
+.espera.erro .barra-espera, .espera.erro .nota { display:none; }
+.barra-espera { height:6px; background:var(--chao); border-radius:3px; overflow:hidden; margin:14px 0 4px; }
+.barra-espera span { display:block; height:100%; width:35%; background:var(--anil); border-radius:3px; }
+.selo { display:flex; align-items:center; gap:.3em; }
+.icone { flex:none; width:.95em; height:.95em; display:grid; }
+.icone svg { width:100%; height:100%; }
 .pergunta label { display:block; font-size:.9rem; color:var(--suave); margin:6px 0 4px; }
 .pergunta-linha { display:flex; gap:8px; }
 input { flex:1; min-width:0; font:inherit; min-height:48px; padding:10px 12px; border:1px solid var(--fio); border-radius:6px; background:var(--papel); color:var(--tinta); }
 button { font:600 1rem "Public Sans", system-ui, sans-serif; min-height:48px; padding:10px 16px; border-radius:6px; border:2px solid var(--tinta); background:var(--tinta); color:#fff; cursor:pointer; }
 button:disabled { opacity:.5; cursor:progress; }
 button.link { min-height:44px; background:none; border:0; color:var(--anil); padding:0 4px; text-decoration:underline; text-underline-offset:3px; }
-.carregando { color:var(--suave); }
 
 #resultado { display:flex; flex-direction:column; gap:36px; }
 
 /* O veredito é o ponto alto da página: bloco de cor cheia, sem moldura. */
-.veredito { margin:0 -16px; padding:26px 16px; background:var(--tinta); color:#fff; }
+.veredito { scroll-margin-top:8px; margin:0 -16px; padding:26px 16px; background:var(--tinta); color:#fff; }
 .veredito.SEGUIR { background:var(--verde); }
 .veredito.SOLICITAR_REVISAO { background:var(--ocre); }
 .veredito.SEM_ACESSO { background:var(--vinho); }
@@ -58,7 +69,7 @@ button.link { min-height:44px; background:none; border:0; color:var(--anil); pad
 .elo-linha:first-child { border-top:0; }
 .elo-topo { font-size:.82rem; color:var(--suave); align-items:end; }
 .elo-linha > :last-child { text-align:right; }
-.elo-valor { font-family:var(--titulo); font-weight:700; font-size:1.2rem; overflow-wrap:anywhere; }
+.elo-valor { font-family:var(--titulo); font-weight:700; font-size:1.02rem; overflow-wrap:anywhere; }
 .elo-valor small { display:block; font:400 .8rem "Public Sans", sans-serif; color:var(--suave); }
 .elo-valor.hash { font-size:.95rem; }
 .sinal { justify-self:center; width:40px; height:40px; border-radius:50%; display:grid; place-items:center; font:700 1.3rem var(--titulo); }
@@ -125,10 +136,11 @@ footer { text-align:center; color:var(--suave); font-size:.82rem; padding:28px 1
   main { padding:40px 24px 8px; gap:48px; }
   .barra { padding:12px 24px; }
   .rodadas { grid-template-columns:1fr 1fr; }
-  .pergunta, .carregando { grid-column:1 / -1; }
+  .pergunta { grid-column:1 / -1; }
   .veredito { margin:0; padding:36px; border-radius:6px; }
   #resultado { gap:48px; }
   .elo-linha { grid-template-columns:1fr 64px 1fr; padding:14px 20px; }
+  .elo-valor { font-size:1.2rem; }
   .elo-valor.hash { font-size:1.1rem; }
   .duas { grid-template-columns:1fr 1fr; gap:40px; }
   .mud dl { grid-template-columns:1fr 1fr; gap:4px 20px; }
@@ -142,5 +154,7 @@ footer { text-align:center; color:var(--suave); font-size:.82rem; padding:28px 1
 }
 @media (prefers-reduced-motion:no-preference) {
   .veredito { animation:carimbo .28s ease-out; }
+  .barra-espera span { animation:vai 1.2s ease-in-out infinite alternate; }
+  @keyframes vai { from { transform:translateX(0); } to { transform:translateX(186%); } }
   @keyframes carimbo { from { transform:scale(1.03); opacity:.4; } to { transform:none; opacity:1; } }
 }

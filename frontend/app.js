@@ -33,11 +33,13 @@ async function carregarEstado() {
 
 function ocupado(sim) {
   for (const id of ['perguntar', 'teste1', 'teste2', 'enviar']) $(id).disabled = sim;
-  $('carregando').classList.toggle('oculto', !sim);
+  $('espera').classList.toggle('oculto', !sim);
+  if (sim) { $('resultado').classList.add('oculto'); $('comeco').classList.add('oculto'); }
 }
 
 async function perguntar(rodada = null) {
   let falhou = false;
+  $('espera').classList.remove('erro');
   $('carregando').textContent = 'Consultando as fontes e conferindo a aprovação…';
   ocupado(true);
   $('retornoAcao').textContent = '';
@@ -48,19 +50,27 @@ async function perguntar(rodada = null) {
     });
     if (status !== 200) throw new Error(corpo.erro || 'Falha na consulta');
     estado.ultima = corpo;
+    $('espera').classList.add('oculto');
     mostrar(corpo);
   } catch (e) {
     $('carregando').textContent = `Não deu para consultar agora (${e.message}). Tente de novo.`;
-    $('carregando').classList.remove('oculto');
     falhou = true;
   } finally {
     ocupado(false);
-    if (falhou) $('carregando').classList.remove('oculto');
+    if (falhou) $('espera').classList.add('erro');
+    $('espera').classList.toggle('oculto', !falhou);
     carregarEstado();
     carregarTrilha();
   }
 }
 
+// Traços do conjunto Lucide (ISC), embutidos pra não depender de CDN.
+const svg = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const ICONE = {
+  SEGUIR: svg('<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>'),
+  SOLICITAR_REVISAO: svg('<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>'),
+  SEM_ACESSO: svg('<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>')
+};
 const hashCurto = (h) => (h ? `${String(h).slice(0, 12)}…` : 'não informado');
 const NOME_STATUS = { ok: 'Conferido', falhou: 'Falhou', alerta: 'Atenção' };
 
@@ -77,6 +87,7 @@ function mostrar(r) {
   const rec = r.recomendacaoFinal;
   $('veredito').className = `veredito ${rec}`;
   $('selo').textContent = ROTULO_SELO[rec];
+  $('icone').innerHTML = ICONE[rec] || '';
   $('resumo').textContent = r.ia?.resumo || r.camada.motivos?.[0] || '';
   $('enviar').classList.toggle('oculto', rec === 'SEM_ACESSO');
 
@@ -159,6 +170,9 @@ async function carregarTrilha() {
 }
 
 async function rodarTeste(versao, rodada) {
+  // Depois do Teste 1 o destaque vai pro Teste 2, que é o próximo passo.
+  $('teste1').classList.toggle('destaque', versao !== 'v3');
+  $('teste2').classList.toggle('destaque', versao === 'v3');
   ocupado(true);
   await api('cenario', { method: 'POST', body: JSON.stringify({ versao }) });
   await carregarEstado();

@@ -33,7 +33,7 @@
     </section>
 
     <section class="rodadas" aria-label="Rodar um teste">
-      <button id="teste1" class="rodada">
+      <button id="teste1" class="rodada destaque">
         <b>Teste 1</b>
         <span>Contrato na v3, aprovação da v3</span>
       </button>
@@ -48,12 +48,19 @@
           <button type="submit" id="perguntar">Perguntar</button>
         </div>
       </form>
-      <p id="carregando" class="carregando oculto" role="status">Consultando as fontes e conferindo a aprovação…</p>
     </section>
+
+    <section id="espera" class="espera oculto" role="status">
+      <p id="carregando" class="espera-texto">Consultando as fontes e conferindo a aprovação…</p>
+      <div class="barra-espera" aria-hidden="true"><span></span></div>
+      <p class="nota">Costuma levar de 6 a 10 segundos.</p>
+    </section>
+
+    <p id="comeco" class="comeco">Comece pelo Teste 1. Depois rode o Teste 2 para ver a resposta mudar quando o contrato muda de versão.</p>
 
     <div id="resultado" class="oculto">
       <section id="veredito" class="veredito" aria-live="polite">
-        <p id="selo" class="selo"></p>
+        <p class="selo"><span id="icone" class="icone" aria-hidden="true"></span><span id="selo"></span></p>
         <p id="resumo" class="resumo"></p>
         <div class="veredito-acao">
           <button id="enviar">Enviar para assinatura</button>
