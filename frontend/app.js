@@ -19,7 +19,8 @@ let user,
   data = { contratos: [], eventos: [], revisao: 0 },
   selected,
   token = "",
-  source;
+  source,
+  brainResults = {};
 const current = () => data.contratos.find((c) => c.id === selected);
 const roles = () => ["revisor", "aprovador"].includes(user.papel);
 async function api(path, body) {
@@ -70,6 +71,7 @@ async function mutate(action, body = {}) {
     revisao: data.revisao,
     ...body,
   });
+  delete brainResults[selected];
   selected = c.id;
   await refresh();
 }
@@ -142,6 +144,7 @@ function renderCase() {
   $("case").innerHTML = `
   <div class="row"><div><span class="badge">${esc(status(c))}</span><h1>${esc(c.contraparte)}</h1><p>${esc(c.objeto)}</p><p class="muted">${esc(c.carteira)} · ${money(c.valor)}</p></div><button data-export class="secondary">Exportar revisão</button></div>
   <div class="counts"><span>${c.versoes.length} versões</span><span>${comp?.alteracoes.filter((a) => a.decisao !== "conferida").length || 0} alterações por conferir</span><span>${pending.length} aprovações pendentes</span></div>
+  ${renderBrain(c)}
   <section class="panel"><h2>Documentos e versões</h2>
   <p>Compare a minuta devolvida com a versão aprovada ou com a última minuta enviada. Confira a referência antes de analisar.</p>
   ${c.versoes.map((d) => `<div class="version"><div class="row"><div><b>Versão ${d.numero}: ${esc(d.nome)}</b><small> · ${fmt(d.data)}</small></div><button class="secondary" data-source="${d.id}">Abrir documento</button></div><p class="hash">SHA-256: ${d.hash}</p>${d.extracao.avisos.map((a) => `<p class="warning">${esc(a)}</p>`).join("")}</div>`).join("") || '<p class="muted">Anexe a primeira minuta.</p>'}
@@ -177,9 +180,50 @@ function eventName(t) {
       solicitacao_recusada: "Ajuste solicitado",
       aprovacao_revogada: "Aprovação revogada",
       encaminhamento_registrado: "Encaminhamento registrado",
+      consulta_cerebro: "Consulta ao contexto",
       exemplo_carregado: "Exemplo fictício carregado",
     }[t] || t
   );
+}
+function decisionLabel(decisao) {
+  return (
+    {
+      AUTORIZADO: "Pronto para encaminhamento",
+      REVISAO: "Exige revisão",
+      CONCLUIDO: "Encaminhamento já registrado",
+      BLOQUEADO: "Sem acesso",
+    }[decisao] || decisao
+  );
+}
+function renderBrain(c) {
+  const res = brainResults[c.id];
+  const modeLabel = !res
+    ? ""
+    : res.modo === "simulado"
+      ? "IA simulada"
+      : res.modo === "bedrock"
+        ? "IA no Bedrock"
+        : "Regras da camada";
+  const okControls = res
+    ? res.camada.controles.filter((x) => x.resultado === "ok").length
+    : 0;
+  return `<section class="panel" id="brainPanel"><div class="row"><h2>Consulta ao contexto do contrato</h2>${res ? `<span class="badge">${esc(modeLabel)}</span>` : ""}</div>
+  <p>Consulte a situação deste contrato cruzando versões anexadas, orientação interna, revisões e aprovações registradas.</p>
+  <div class="actions brain-prompts"><button type="button" class="secondary" data-prompt="Este contrato está pronto para encaminhamento?">Pronto para encaminhar?</button><button type="button" class="secondary" data-prompt="O que mudou desde a última aprovação?">O que mudou desde a aprovação?</button><button type="button" class="secondary" data-prompt="Qual pendência falta resolver?">Qual pendência falta?</button></div>
+  <form data-brain="1" class="inline-form"><label>Pergunta<input name="pergunta" maxlength="500" placeholder="Ex.: A versão atual está aprovada para encaminhamento?" value="${esc(res?.pergunta || "")}"></label><button>Consultar contexto</button></form>
+  ${
+    res
+      ? `<div class="brain-result">
+      <div class="${res.decisaoCamada === "AUTORIZADO" || res.decisaoCamada === "CONCLUIDO" ? "success" : "warning"}"><b>${esc(decisionLabel(res.decisaoCamada))}</b><p>${esc(res.resposta.resumo)}</p></div>
+      ${res.resposta.justificativa?.length ? `<ul class="brain-list">${res.resposta.justificativa.map((j) => `<li>${esc(j)}</li>`).join("")}</ul>` : ""}
+      <p><b>Próximo passo:</b> ${esc(res.resposta.proximo_passo)}</p>
+      ${res.resposta.alertas?.length ? `<div class="warning"><b>Conflitos e lacunas</b><ul class="brain-list">${res.resposta.alertas.map((a) => `<li>${esc(a)}</li>`).join("")}</ul></div>` : ""}
+      <div class="brain-evidences"><h3>Evidências consultadas</h3>${res.camada.evidencias.map((e) => `<div class="evidence-item"><div class="row"><div><b>${esc(e.id)} · ${esc(e.titulo)}</b><small> · ${esc(e.origem)}</small></div>${e.versaoId ? `<button type="button" class="secondary" data-source="${e.versaoId}">Ver original</button>` : ""}</div><p class="citation">${esc(e.trecho)}</p></div>`).join("")}</div>
+      <details><summary>Controles COGFRA (${okControls}/${res.camada.controles.length} atendidos)</summary>${res.camada.controles.map((x) => `<div class="control-item"><span class="badge control-${esc(x.resultado)}">${esc(x.letra)} · ${esc(x.id)} · ${esc(x.resultado)}</span><b>${esc(x.nome)}</b><p>${esc(x.detalhe)}</p></div>`).join("")}</details>
+      <details><summary>Verificação da IA e execução</summary><p class="citation">Consulta ${esc(res.id)} · ${esc(res.promptVersao)} · Modelo: ${esc(res.modelo)}<br>Hash do contexto: ${esc(res.contextoHash)}</p>${res.guardrails.map((g) => `<div class="control-item"><span class="badge control-${esc(g.resultado)}">${esc(g.id)} · ${esc(g.resultado)}</span><b>${esc(g.nome)}</b><p>${esc(g.detalhe || "")}</p></div>`).join("")}</details>
+      </div>`
+      : ""
+  }</section>`;
 }
 function renderChange(a, comp, stale) {
   const finding = comp.execucao.achados?.find((f) => f.alteracaoId === a.id);
@@ -260,6 +304,17 @@ $("case").onclick = (e) => {
   if (!b) return;
   if (b.dataset.source)
     busy(() => openSource(b.dataset.source), "Abrindo documento…");
+  if (b.dataset.prompt) {
+    const input = $("brainPanel")?.querySelector('input[name="pergunta"]');
+    if (input) input.value = b.dataset.prompt;
+    busy(async () => {
+      brainResults[selected] = await api("consultar", {
+        contratoId: selected,
+        pergunta: b.dataset.prompt,
+      });
+      await refresh();
+    }, "Consultando o contexto do contrato…");
+  }
   if (b.hasAttribute("data-export")) exportReport();
   if (b.dataset.request)
     busy(() => mutate("solicitar", { versaoId: b.dataset.request }));
@@ -268,6 +323,20 @@ $("case").onclick = (e) => {
 };
 $("case").onsubmit = (e) => {
   const f = e.target;
+  if (f.dataset.brain) {
+    e.preventDefault();
+    const pergunta =
+      new FormData(f).get("pergunta")?.toString().trim() ||
+      "Este contrato está pronto para encaminhamento?";
+    busy(async () => {
+      brainResults[selected] = await api("consultar", {
+        contratoId: selected,
+        pergunta,
+      });
+      await refresh();
+    }, "Consultando o contexto do contrato…");
+    return;
+  }
   if (!f.dataset.action) return;
   e.preventDefault();
   busy(
@@ -302,6 +371,7 @@ async function enter() {
     $("switchProfile").onclick = () => {
       selected = null;
       source = null;
+      brainResults = {};
       data = { contratos: [], eventos: [], revisao: 0 };
       $("sourceText").textContent = "";
       $("sourceMeta").textContent = "";

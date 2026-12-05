@@ -4,6 +4,7 @@ import { erro } from "./auth.mjs";
 import { extrair, comparar } from "./documentos.mjs";
 import { hash } from "./repositorio.mjs";
 import { analisar } from "./revisao-ia.mjs";
+import { consultarCerebroWorkspace } from "./cerebro.mjs";
 const now = () => new Date().toISOString();
 const id = () => randomUUID();
 const texto = (value, max = 500) =>
@@ -169,6 +170,40 @@ export async function operar({ repo, user, acao, body, chamarModelo }) {
       segmentos: v.segmentos,
       extracao: v.extracao,
     };
+  }
+  if (acao === "consultar") {
+    const perguntaRaw =
+      typeof body.pergunta === "string" && body.pergunta.trim()
+        ? body.pergunta.trim()
+        : "Este contrato está pronto para encaminhamento?";
+    if (perguntaRaw.length > 500)
+      throw erro(400, "A pergunta pode ter até 500 caracteres.");
+    const resultado = await consultarCerebroWorkspace({
+      state,
+      user,
+      contratoId: c.id,
+      pergunta: perguntaRaw,
+      chamarModelo,
+    });
+    registrar(state, user, c, "consulta_cerebro", {
+      consultaId: resultado.id,
+      pergunta: perguntaRaw,
+      decisao: resultado.decisaoCamada,
+      recomendacao: resultado.recomendacaoFinal,
+      modo: resultado.modo,
+      evidencias: resultado.resposta.evidencias_usadas,
+    });
+    if (
+      Buffer.byteLength(JSON.stringify(state)) <= 40 * 1024 * 1024 &&
+      state.eventos.length <= 10000
+    ) {
+      try {
+        await gravar(repo, state, user);
+      } catch (e) {
+        if (e.status !== 409) throw e;
+      }
+    }
+    return resultado;
   }
   // Every mutation includes the revision read by the client. No stale approvals or silent overwrites.
   if (body.revisao !== state.revisao)

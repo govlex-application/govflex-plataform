@@ -389,6 +389,47 @@ button.link {
   padding: 3px 0;
   text-decoration: underline;
 }
+.brain-prompts {
+  margin-bottom: 14px;
+}
+.brain-result {
+  margin-top: 18px;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.brain-list {
+  margin: 10px 0 14px;
+  padding-left: 20px;
+}
+.brain-list li {
+  margin: 6px 0;
+}
+.brain-evidences {
+  margin: 16px 0;
+}
+.evidence-item,
+.control-item {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+.control-item .badge {
+  margin-right: 8px;
+}
+.control-ok {
+  background: #eef9f4;
+  border-color: #9ed4be;
+  color: #1d634f;
+}
+.control-alerta {
+  background: #fff8e9;
+  border-color: #e6c678;
+  color: #7c5607;
+}
+.control-falhou {
+  background: #fce8e6;
+  border-color: #e3a7a1;
+  color: #912b20;
+}
 @media (max-width: 850px) {
   .workspace {
     grid-template-columns: 1fr;
