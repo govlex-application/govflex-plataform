@@ -649,6 +649,11 @@ async function sendChatMessage(raw) {
       bloqueadoPorAcesso: Boolean(res.bloqueadoPorAcesso),
       contratosCitados: res.contratosCitados || [],
     });
+    try {
+      await refresh();
+    } catch {
+      // Mantém a resposta no chat mesmo se a atualização em segundo plano falhar
+    }
   } catch (e) {
     chatMessages.push({
       papel: "assistente",
