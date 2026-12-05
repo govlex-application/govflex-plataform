@@ -688,6 +688,7 @@ function fecharConsulta({
 
   let ia = iaBruta;
   let textoValido = false;
+  const citacoesInline = [];
   if (ia && typeof ia === "object") {
     const camposTexto = [
       ia.resumo,
@@ -695,10 +696,16 @@ function fecharConsulta({
       ...(Array.isArray(ia.justificativa) ? ia.justificativa : []),
       ...(Array.isArray(ia.alertas) ? ia.alertas : []),
     ].filter((s) => typeof s === "string");
+    for (const s of camposTexto) {
+      for (const match of s.matchAll(/\bE\d+\b/g)) {
+        citacoesInline.push(match[0]);
+      }
+    }
     const estiloOk = camposTexto.every((s) => !PROIBIDO.test(s));
     const evidenciasOk =
       Array.isArray(ia.evidencias_usadas) &&
-      ia.evidencias_usadas.every((id) => idsValidos.has(id));
+      ia.evidencias_usadas.every((id) => idsValidos.has(id)) &&
+      citacoesInline.every((id) => idsValidos.has(id));
     textoValido =
       typeof ia.resumo === "string" &&
       ia.resumo.length > 0 &&
@@ -707,9 +714,14 @@ function fecharConsulta({
       evidenciasOk;
   }
 
-  const citadasInvalidas = Array.isArray(ia?.evidencias_usadas)
-    ? ia.evidencias_usadas.filter((id) => !idsValidos.has(id))
-    : [];
+  const citadasInvalidas = [
+    ...new Set([
+      ...(Array.isArray(ia?.evidencias_usadas)
+        ? ia.evidencias_usadas.filter((id) => !idsValidos.has(id))
+        : []),
+      ...citacoesInline.filter((id) => !idsValidos.has(id)),
+    ]),
+  ];
 
   const guardrails = [
     {
