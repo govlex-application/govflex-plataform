@@ -97,3 +97,4 @@ body:not(.sem-perfil) .entrada { display:none; }
   .qr-inicio img { display:block; margin-bottom:8px; }
 }
 .cartoes-perfil li { display:grid; }
+footer a { color:inherit; }
