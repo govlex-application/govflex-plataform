@@ -139,7 +139,7 @@ async function montarSimulacao() {
   $('modoSimulado').classList.remove('oculto');
   $('painelSimulacao').classList.remove('oculto');
   $('rodape').classList.remove('oculto');
-  $('perfilOrigem').textContent = 'Perfil ativo (sessão simulada)';
+  $('perfilOrigem').textContent = 'Perfil ativo (demonstração)';
   const cenarios = await simulacao.cenarios();
   $('simCenario').replaceChildren(...cenarios.map((c, i) => {
     const op = document.createElement('option');

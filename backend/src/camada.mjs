@@ -316,7 +316,7 @@ export async function conferirContrato({ fontes, usuarioId, contratoId, agora = 
     providencia = 'Não envie nem altere o arquivo. Comunique o Jurídico para apuração.';
   } else if (cadastro.statusAssinatura === 'enviado' && envio) {
     veredito = 'JA_ENVIADO';
-    resumo = `A versão ${envio.versao} foi enviada em ${dataHoraBR(envio.enviadoEm)} por ${pessoa(envio.enviadoPor)}, com a aprovação ${envio.aprovacaoJuridica}. Envio simulado: nenhum documento saiu desta demonstração.`;
+    resumo = `A versão ${envio.versao} foi enviada em ${dataHoraBR(envio.enviadoEm)} por ${pessoa(envio.enviadoPor)}, com a aprovação ${envio.aprovacaoJuridica}. Nenhum documento sai deste ambiente de demonstração.`;
     providencia = 'Nenhuma. Acompanhe a assinatura na plataforma.';
   } else if (pendencias.length) {
     veredito = 'PENDENTE';

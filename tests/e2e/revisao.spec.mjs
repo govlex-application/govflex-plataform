@@ -19,12 +19,20 @@ test("revisão, aprovação por outra pessoa, encaminhamento e carteira restrita
   await expect(
     page.getByRole("button", { name: /TransLeste Logística \(fictícia\)/ }),
   ).toBeVisible();
+  await page.getByRole("button", { name: "Consultar contexto" }).click();
+  await expect(page.getByText("Exige revisão", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Ver original" }).first().click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Fechar" })
+    .click();
   await page.getByRole("button", { name: "Comparar e analisar" }).click();
   await expect(
     page.getByRole("heading", { name: "Revisão das alterações" }),
   ).toBeVisible();
   await expect(
-    page.getByText("Análise simulada", { exact: true }),
+    page.getByText("Análise local", { exact: true }),
   ).toBeVisible();
   const count = await page.locator("article.diff").count();
   expect(count).toBeGreaterThan(0);
@@ -73,6 +81,10 @@ test("revisão, aprovação por outra pessoa, encaminhamento e carteira restrita
   await expect(
     page.getByRole("button", { name: "Registrar encaminhamento", exact: true }),
   ).toBeEnabled();
+  await page.getByRole("button", { name: "Consultar contexto" }).click();
+  await expect(
+    page.getByText("Pronto para encaminhamento", { exact: true }),
+  ).toBeVisible();
   await page
     .getByRole("button", { name: "Registrar encaminhamento", exact: true })
     .click();
