@@ -7,16 +7,16 @@ export const CHAVE_REGISTRO = (id) => `sistema-contratos/${id}.json`;
 export const PREFIXO_CENARIO = (n) => `cenarios/${n}/`;
 
 export const ORIGENS = {
-  'sistema-contratos/': 'Sistema de contratos (simulado)',
-  'drive/': 'Google Drive (simulado)',
-  'email/': 'E-mail corporativo (export simulado)',
-  'slack/': 'Slack (export simulado)',
-  'politicas/': 'Política interna (simulada)',
-  'acesso/': 'Cadastro de acesso (simulado)',
-  'aprovacoes/juridico/': 'Fluxo de aprovações do sistema de contratos (simulado)',
-  'aprovacoes/negocio/': 'Sistema de compras (simulado)',
-  'contraparte/': 'E-mail da contraparte (simulado)',
-  'poderes/': 'Documentos societários (simulados)'
+  'sistema-contratos/': 'Sistema de contratos',
+  'drive/': 'Google Drive',
+  'email/': 'E-mail corporativo',
+  'slack/': 'Slack',
+  'politicas/': 'Política interna',
+  'acesso/': 'Cadastro de acesso',
+  'aprovacoes/juridico/': 'Fluxo de aprovações do sistema de contratos',
+  'aprovacoes/negocio/': 'Sistema de compras',
+  'contraparte/': 'E-mail da contraparte',
+  'poderes/': 'Documentos societários'
 };
 
 export function origemDe(chave) {
