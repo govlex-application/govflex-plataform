@@ -356,12 +356,26 @@ test("chat de IA responde sobre contratos autorizados e bloqueia contratos sem a
     "Não encontrei esse contrato nas suas carteiras autorizadas.",
   );
 
-  // Responsivo no celular com a gaveta aberta
+  // Responsivo no celular com a gaveta aberta (inclusive tela baixa)
   await page.setViewportSize({ width: 390, height: 844 });
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
+  await page.setViewportSize({ width: 390, height: 440 });
+  const msgsBox = await drawer.locator("#chatMessages").boundingBox();
+  expect(msgsBox.height).toBeGreaterThanOrEqual(140);
+
+  // Botão flutuante permanece fixo no canto mesmo destacado pelo guia
+  await drawer.getByRole("button", { name: "Fechar", exact: true }).click();
+  const fabPosDuringTour = await page.evaluate(() => {
+    const el = document.getElementById("openChat");
+    el.classList.add("tour-target");
+    const pos = getComputedStyle(el).position;
+    el.classList.remove("tour-target");
+    return pos;
+  });
+  expect(fabPosDuringTour).toBe("fixed");
   expect(errors).toEqual([]);
 });

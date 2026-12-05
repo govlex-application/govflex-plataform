@@ -163,6 +163,7 @@ footer { padding:20px 32px 84px; color:#1E293B; font-size:.82rem; text-align:rig
   box-shadow:0 12px 30px rgba(15,37,61,.24);
 }
 .chat-fab[hidden] { display:none; }
+.chat-fab.tour-target { position:fixed; z-index:24; }
 .chat-fab:hover { transform:translateY(-1px); box-shadow:0 16px 34px rgba(15,37,61,.28); }
 .chat-drawer {
   position:fixed; right:24px; bottom:24px; z-index:25;
