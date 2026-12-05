@@ -160,6 +160,8 @@ async function montarSimulacao() {
 $('formConsulta').addEventListener('submit', (ev) => { ev.preventDefault(); enviarConsulta(); });
 $('tentarDeNovo').addEventListener('click', enviarConsulta);
 $('pergunta').addEventListener('keydown', (ev) => {
+  // Enter durante composição (IME/acentos) confirma o texto, não envia.
+  if (ev.isComposing || ev.keyCode === 229) return;
   if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); $('formConsulta').requestSubmit(); }
 });
 
