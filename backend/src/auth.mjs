@@ -39,6 +39,14 @@ export const perfis = [
     papel: "solicitante",
     limite: 0,
   },
+  {
+    id: "bruno.lima",
+    nome: "Bruno Lima",
+    organizacao: "nimbus",
+    carteiras: ["Fornecedores TI", "Agências", "Logística"],
+    papel: "revisor",
+    limite: 0,
+  },
 ];
 export function erro(status, message) {
   return Object.assign(new Error(message), { status });
