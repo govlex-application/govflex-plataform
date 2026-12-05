@@ -1,0 +1,39 @@
+{
+  "pessoaJuridica": "Nimbus Varejo S.A.",
+  "documento": "Estatuto Social, art. 18 (fictício) e ata da Reunião do Conselho de Administração de 28/04/2025 (fictícia)",
+  "regras": [
+    {
+      "ate": 500000,
+      "exige": "1 diretor",
+      "quantidade": 1
+    },
+    {
+      "ate": 5000000,
+      "exige": "2 diretores em conjunto",
+      "quantidade": 2
+    },
+    {
+      "ate": null,
+      "exige": "2 diretores em conjunto, com aprovação prévia do Conselho de Administração",
+      "quantidade": 2,
+      "exigeConselho": true
+    }
+  ],
+  "representantes": [
+    {
+      "nome": "Otávio Ramos",
+      "cargo": "Diretor Presidente",
+      "mandatoAte": "2028-04-28"
+    },
+    {
+      "nome": "Bruno Lacerda",
+      "cargo": "Diretor de Tecnologia",
+      "mandatoAte": "2028-04-28"
+    },
+    {
+      "nome": "Marina Castro",
+      "cargo": "Diretora Jurídica",
+      "mandatoAte": "2028-04-28"
+    }
+  ]
+}

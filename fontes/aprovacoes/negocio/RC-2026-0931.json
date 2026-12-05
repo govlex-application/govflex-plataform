@@ -1,0 +1,20 @@
+{
+  "id": "RC-2026-0931",
+  "tipo": "aprovacao_de_negocio",
+  "contratoId": "CTR-2026-0147",
+  "objeto": "Serviços de nuvem para o e-commerce, 12 meses",
+  "valorAprovado": 1200000,
+  "centroDeCusto": "TI-ECOM",
+  "orcamento": "Orçamento 2027, linha Infraestrutura de e-commerce",
+  "aprovador": {
+    "nome": "Bruno Lacerda",
+    "cargo": "Diretor de área",
+    "area": "Tecnologia"
+  },
+  "aprovadoEm": "2026-12-02T15:05:00-03:00",
+  "validaAte": "2027-01-31",
+  "situacao": "ativa",
+  "registro": {
+    "canal": "Sistema de compras (simulado)"
+  }
+}

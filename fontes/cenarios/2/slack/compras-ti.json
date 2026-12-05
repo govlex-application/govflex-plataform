@@ -1,0 +1,18 @@
+{
+  "canal": "#compras-ti",
+  "exportadoEm": "2026-12-05T10:45:00-03:00",
+  "mensagens": [
+    {
+      "data": "2026-12-05T10:42:00-03:00",
+      "nome": "João Prado",
+      "area": "Compras",
+      "texto": "Jurídico aprovou o contrato da DataPonte, pode mandar pra assinatura hoje 👍"
+    },
+    {
+      "data": "2026-12-05T10:43:00-03:00",
+      "nome": "Ana Souza",
+      "area": "Jurídico",
+      "texto": "Qual versão? Vou conferir antes de enviar."
+    }
+  ]
+}

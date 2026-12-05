@@ -22,7 +22,7 @@ npm ci
 IA_SIMULADA=true npm run dev
 ```
 
-Abra http://localhost:5173. O servidor local habilita o modo demo por padrão. Escolha Ana Souza para revisar e Marina Castro para aprovar. Carla Mendes pertence a outra carteira e não vê os contratos de TI. Use "Carregar exemplo fictício" para abrir duas minutas da DataPonte.
+Abra http://localhost:5173 para a página inicial, /demo.html para a conferência de envio e /workspace.html para a revisão de contratos. O servidor local habilita o modo demo por padrão. Escolha Ana Souza para revisar e Marina Castro para aprovar. O botão "Carregar exemplos das suas carteiras" abre os exemplos disponíveis para o perfil: DataPonte em Fornecedores TI, Faro Criativo em Agências e TransLeste em Logística. Ana vê DataPonte e TransLeste; Carla vê apenas Faro Criativo.
 
 A demo usa perfis e aprovações simulados. Com IA_SIMULADA=true, a interface identifica a análise simulada. Os dados locais ficam em .data/ e sobrevivem ao reinício. Não coloque documentos de clientes nesse modo.
 
@@ -33,6 +33,56 @@ AWS_REGION=us-east-1 IA_SIMULADA=false npm run dev
 ```
 
 BEDROCK_MODEL_ID permite escolher o modelo habilitado na conta. Sem resposta do modelo ou quando a validação reprova a saída, o usuário recebe os trechos para revisão manual. Credenciais AWS não entram no navegador.
+
+## Conferência de envio para assinatura (demo.html)
+
+Responde "Este contrato pode ser enviado para assinatura?" para o contrato fictício CTR-2026-0147. A regra confere as condições de envio da POL-JUR-007 e escreve o veredito, as pendências e as providências. A IA só reescreve o resultado em linguagem simples; se contrariar o veredito, a explicação é descartada. Não é parecer jurídico. A pergunta, o vocabulário e os textos de tela vêm da revisão em docs/juridico.
+
+O perfil vem da sessão de demonstração (POST /api/sessao) e as rotas ficam em /api/demo: estado, cenario, conferir, enviar, registro e documento.
+
+### Os dois testes
+
+| Teste | Cenário | Resultado |
+|---|---|---|
+| 1 | Versão final v3, registrada e aprovada pelo Jurídico, com aprovação de negócio, aceite da contraparte e signatários com poderes | `LIBERADO`: "Liberado para envio à assinatura" |
+| 2 | A versão final passa a ser a v4, registrada por Compras; a aprovação do Jurídico continua sendo da v3 | `PENDENTE`: "Não enviar: há pendência", com duas pendências, providência e responsável |
+| Acesso | Carla Mendes (Marketing) consulta | `SEM_ACESSO`: nenhum dado do contrato na tela, na API ou no registro |
+| Envio | "Enviar para assinatura" | Só com `LIBERADO` e perfil do Jurídico. A conferência roda de novo no servidor |
+
+Com pendência, o botão de envio fica desabilitado na tela. O bloqueio no servidor é coberto por `tests/camada.test.mjs`.
+
+### Vereditos
+
+`SEM_ACESSO`, `NAO_LOCALIZADO`, `RETIDO` (arquivo não confere com o cadastro), `JA_ENVIADO`, `PENDENTE` e `LIBERADO`, nessa ordem de precedência.
+
+### Verificações (backend/src/camada.mjs)
+
+| Grupo | Id | O que confere |
+|---|---|---|
+| Acesso | A1, A2 | Perfil tem a carteira do contrato; perfil pode enviar |
+| Minuta | M1–M4 | Arquivo confere com o cadastro; versão final registrada pelo Jurídico; sem versão posterior em aberto; partes e valor iguais ao cadastro |
+| Aprovação do Jurídico | J1–J5 | Aprovação registrada no fluxo; é da versão final (versão e código de integridade); alçada; validade; sem ressalva pendente |
+| Negócio e contraparte | N1, K1 | Aprovação de negócio e orçamentária; aceite da contraparte à versão final |
+| Signatários | R1–R3 | Poderes de representação das duas partes; forma de assinatura definida no cadastro e na minuta |
+| Informativo | I1 | Mensagens informais sobre aprovação: aparecem, mas não entram no veredito |
+
+A IA tem três ferramentas de leitura: `conferir_envio_para_assinatura`, `ler_trecho_de_documento` (qualquer documento listado na conferência, inclusive a cópia do e-mail e as mensagens informais, que o perfil também pode abrir) e `ler_registro_de_atos`. Ela responde sobre o que o perfil pode ver e avisa que e-mail e mensagem informal não valem como aprovação. Perfil sem acesso não chega à IA. Não existe ferramenta de envio ou de alteração.
+
+### Fontes (pasta fontes/)
+
+- `politicas/`: POL-JUR-007 (condições de envio, alçadas jurídicas, quem registra a versão final) e POL-FIN-003 (alçadas de despesa)
+- `aprovacoes/juridico/` e `aprovacoes/negocio/`: registros de aprovação. E-mail e Slack não valem como aprovação
+- `poderes/`: poderes de representação da Nimbus e da DataPonte
+- `drive/`: minutas v3 e v4
+- `email/`: cópia da notificação de aprovação
+- `acesso/usuarios.json`: perfis, carteiras e permissão de envio
+- `cenarios/1` e `cenarios/2`: fontes que mudam com o cenário (cadastro do contrato, índice do Drive, aceites da contraparte, Slack). Trocar o cenário copia todas para a chave ativa e reinicia o envio
+
+Os códigos de integridade (SHA-256) são calculados sobre as minutas. Editar `fontes/drive/*.md` exige atualizar os códigos no cadastro, na aprovação e nos aceites.
+
+A aprovação fictícia do Jurídico vale até 15/12/2026. Para apresentar depois disso, ajuste as datas das fontes.
+
+A especificação que orientou esta versão veio de uma revisão jurídica do app: pergunta, vocabulário, vereditos, verificações e textos de tela.
 
 ## Arquivos e comparação
 
@@ -50,6 +100,8 @@ A API usa a identidade da sessão, nunca usuarioId do corpo da requisição. Aut
 Uma solicitação precisa corresponder à última minuta e à orientação vigente. O solicitante não aprova sua própria solicitação. A alçada vem do perfil cadastrado no servidor. Uma nova versão ou orientação exige nova avaliação. A revogação bloqueia o encaminhamento. A API recusa operações com revisão antiga e encaminhamentos repetidos.
 
 O aplicativo verifica formato da saída da IA, referências e trechos literais. Essa verificação não comprova que o trecho sustenta a interpretação jurídica. O revisor precisa conferir o sentido antes de aprovar. O agente de revisão não recebe ferramentas para escrever, aprovar ou acessar outros contratos.
+
+Na pergunta livre da conferência de demonstração, referências a outro contrato são bloqueadas antes da IA (A5); se a resposta mencionar outro contrato, a explicação é descartada (A6).
 
 ## Ambiente corporativo
 
@@ -95,7 +147,10 @@ Os testes cobrem comparação, DOCX, extração insuficiente, segregação, revo
 - backend/src/repositorio.mjs: disco, memória de testes e S3 com concorrência otimista.
 - backend/src/handler.mjs: autenticação e rotas da API.
 - frontend/: carteira, documentos, comparação e decisões.
-- frontend/demo.html e backend/src/demo.mjs: cenários da primeira demo, restritos ao modo demo.
+- frontend/index.html: página inicial, com o problema, o funcionamento e o QR code da demonstração.
+- frontend/workspace.html: revisão de contratos (antes na página inicial).
+- frontend/demo.html e backend/src/demo.mjs: conferência de envio para assinatura (demonstração), restrita ao modo demo. As regras ficam em backend/src/camada.mjs.
+- frontend/consulta.html: tela de consulta em modo simulado, ainda sem ligação com a API.
 - ROADMAP.md: entregas, próximos passos e requisitos para uso real.
 - docs/ESCRITA.md: linguagem da interface e dos agentes.
 

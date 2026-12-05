@@ -23,6 +23,16 @@ let user,
   brainResults = {};
 const current = () => data.contratos.find((c) => c.id === selected);
 const roles = () => ["revisor", "aprovador"].includes(user.papel);
+function aprovacaoValida(c, v) {
+  const p = c.politicas.at(-1);
+  return c.aprovacoes.some(
+    (a) =>
+      a.versaoId === v?.id &&
+      a.hash === v?.hash &&
+      a.politicaId === p?.id &&
+      !a.revogadaEm,
+  );
+}
 async function api(path, body) {
   const res = await fetch(`/api/${path}`, {
     method: body ? "POST" : "GET",
@@ -78,6 +88,7 @@ async function mutate(action, body = {}) {
 function status(c) {
   if (c.encaminhamentos.some((e) => e.versaoId === c.versoes.at(-1)?.id))
     return "Encaminhamento registrado";
+  if (c.versoes.at(-1)?.devolucao?.aberta) return "Versão devolvida ao autor";
   if (c.solicitacoes.some((s) => s.status === "pendente"))
     return "Aguardando aprovação";
   if (c.elegibilidade.pode) return "Versão aprovada";
@@ -113,6 +124,18 @@ function renderList() {
           `<button class="contract ${selected === c.id ? "active" : ""}" data-select="${c.id}">${esc(c.contraparte)}<small>${esc(c.objeto)}</small><small>${esc(status(c))}</small></button>`,
       )
       .join("") || '<p class="muted">Nenhum contrato neste filtro.</p>';
+  const devolvidas = data.contratos.flatMap((c) =>
+    c.versoes
+      .filter((v) => v.devolucao?.aberta && v.devolucao.para === user.id)
+      .map((v) => ({ c, v })),
+  );
+  $("returnedBlock").hidden = devolvidas.length === 0;
+  $("returned").innerHTML = devolvidas
+    .map(
+      ({ c, v }) =>
+        `<button class="contract" data-select="${c.id}">${esc(c.contraparte)}<small>Versão ${v.numero}: ${esc(v.nome)}</small><small>Devolvida para sua resposta</small></button>`,
+    )
+    .join("");
 }
 const option = (v, selectedId) =>
   `<option value="${v.id}" ${selectedId === v.id ? "selected" : ""}>Versão ${v.numero}: ${esc(v.nome)}</option>`;
@@ -139,6 +162,7 @@ function renderCase() {
       c.aprovacoes.some((a) => a.versaoId === v.id && !a.revogadaEm),
     ) || c.versoes[0];
   const pending = c.solicitacoes.filter((s) => s.status === "pendente");
+  const devolucoes = c.versoes.filter((x) => x.devolucao);
   const stale =
     comp && (comp.candidataId !== v?.id || comp.politicaId !== p?.id);
   $("case").innerHTML = `
@@ -147,7 +171,7 @@ function renderCase() {
   ${renderBrain(c)}
   <section class="panel"><h2>Documentos e versões</h2>
   <p>Compare a minuta devolvida com a versão aprovada ou com a última minuta enviada. Confira a referência antes de analisar.</p>
-  ${c.versoes.map((d) => `<div class="version"><div class="row"><div><b>Versão ${d.numero}: ${esc(d.nome)}</b><small> · ${fmt(d.data)}</small></div><button class="secondary" data-source="${d.id}">Abrir documento</button></div><p class="hash">SHA-256: ${d.hash}</p>${d.extracao.avisos.map((a) => `<p class="warning">${esc(a)}</p>`).join("")}</div>`).join("") || '<p class="muted">Anexe a primeira minuta.</p>'}
+  ${c.versoes.map((d) => `<div class="version"><div class="row"><div><b>Versão ${d.numero}: ${esc(d.nome)}</b><small> · ${fmt(d.data)}</small></div><button class="secondary" data-source="${d.id}">Abrir documento</button></div><p class="hash">SHA-256: ${d.hash}</p>${config.perfis.some((p) => p.id === d.autor && ["revisor", "aprovador"].includes(p.papel)) && !aprovacaoValida(c, d) ? '<p class="warning">Aguardando revisão de outra pessoa</p>' : ""}${d.extracao.avisos.map((a) => `<p class="warning">${esc(a)}</p>`).join("")}</div>`).join("") || '<p class="muted">Anexe a primeira minuta.</p>'}
   <details><summary>Anexar nova minuta</summary><form data-action="anexar"><label>Documento<input name="arquivo" type="file" accept=".pdf,.docx,.txt,.md" required></label><small>PDF com texto, DOCX, TXT ou Markdown. Até 2 MB, 80 páginas e 100 mil caracteres. PDFs escaneados exigem OCR externo. Você preserva o original de cada versão.</small><button>Anexar minuta</button></form></details>
   ${roles() && c.versoes.length > 1 ? `<form data-action="comparar" class="comparison-form"><div class="grid"><label>Referência<select name="referenciaId">${c.versoes.map((d) => option(d, ref?.id)).join("")}</select></label><label>Minuta para revisão<select name="candidataId">${c.versoes.map((d) => option(d, v.id)).join("")}</select></label></div><button>Comparar e analisar</button><small>A análise usa os trechos e a orientação interna deste contrato. Confira as conclusões antes de decidir.</small></form>` : ""}
   </section>
@@ -155,10 +179,15 @@ function renderCase() {
   ${roles() ? `<details><summary>${p ? "Registrar nova orientação" : "Cadastrar orientação"}</summary><p>Uma nova orientação exige outra comparação e aprovação. Você preserva as decisões anteriores no histórico.</p><form data-action="politica"><label>Título<input name="titulo" maxlength="160" required></label><label>Orientação e condições aplicáveis<textarea name="texto" maxlength="8000" required></textarea></label><div class="grid"><label>Válida desde<input type="date" name="inicio" required></label><label>Válida até<input type="date" name="fim" required></label></div><button>Salvar orientação</button></form></details>` : ""}</section>
   ${comp ? `<section class="panel"><div class="row"><h2>Revisão das alterações</h2><span class="badge">${comp.execucao.modo === "simulado" ? "Análise simulada" : comp.execucao.modo === "bedrock" ? "IA no Bedrock" : "Comparação textual"}</span></div><p>Referência: versão ${c.versoes.find((x) => x.id === comp.referenciaId)?.numero}. Minuta: versão ${c.versoes.find((x) => x.id === comp.candidataId)?.numero}.</p>${stale ? '<p class="warning">O contrato ou a orientação mudou depois desta comparação. Rode outra análise para revisar a minuta atual.</p>' : ""}${comp.avisos.map((a) => `<p class="warning">${esc(a)}</p>`).join("")}${comp.execucao.mensagem ? `<p class="warning">${esc(comp.execucao.mensagem)}</p>` : ""}${comp.alteracoes.length ? comp.alteracoes.map((a) => renderChange(a, comp, stale)).join("") : "<p>Nenhuma diferença textual nesta comparação.</p>"}<details><summary>Contexto e execução</summary><p class="citation">Execução ${comp.execucao.id} · ${esc(comp.execucao.promptVersao)} · ${esc(comp.execucao.status)}<br>Hash do contexto: ${comp.execucao.contextoHash}</p><p>O agente recebeu trechos desta comparação e a orientação vigente. Ele não tem ferramenta para aprovar ou alterar arquivos.</p>${comp.execucao.fontes.map((f) => `<details><summary>${esc(f.id)} · ${esc(f.local)}</summary><blockquote>${esc(f.texto)}</blockquote></details>`).join("")}</details></section>` : ""}
   <section class="panel"><h2>Aprovação da versão</h2><p class="${c.elegibilidade.pode ? "success" : "warning"}">${esc(c.elegibilidade.motivo)}</p><p class="muted">A aprovação vale para o arquivo e a orientação registrados. A IA não concede aprovação.</p>
-  ${roles() && v ? `<button data-request="${v.id}">Solicitar aprovação da versão ${v.numero}</button>` : ""}
+  ${roles() && v && v.autor !== user.id ? `<button data-request="${v.id}">Solicitar aprovação da versão ${v.numero}</button>` : ""}
   ${pending.map((s) => `<div class="version"><p>Versão ${c.versoes.find((v) => v.id === s.versaoId)?.numero} · Solicitante: ${esc(s.solicitanteId)} · ${fmt(s.data)}</p>${user.papel === "aprovador" ? `<form data-action="aprovar"><input type="hidden" name="solicitacaoId" value="${s.id}"><label>Decisão<select name="decisao"><option value="aprovar">Aprovar esta versão</option><option value="recusar">Solicitar ajuste</option></select></label><label>Justificativa<textarea name="justificativa" maxlength="2000" required></textarea></label><button>Registrar decisão</button></form>` : "<p>Aguarde a decisão de um aprovador com alçada.</p>"}</div>`).join("")}
   ${c.aprovacoes.map((a) => `<div class="version"><p>Versão ${c.versoes.find((v) => v.id === a.versaoId)?.numero} · ${esc(a.aprovador)} · ${fmt(a.data)}${a.simulado ? " · Aprovação simulada" : ""}${a.revogadaEm ? " · Revogada" : ""}</p><p>${esc(a.justificativa)}</p>${!a.revogadaEm && user.papel === "aprovador" ? `<form data-action="revogar"><input type="hidden" name="aprovacaoId" value="${a.id}"><label>Motivo da revogação<input name="justificativa" maxlength="2000" required></label><button class="secondary">Revogar aprovação</button></form>` : ""}</div>`).join("")}
   ${roles() && v ? `<button data-send="${v.id}" ${!c.elegibilidade.pode ? "disabled" : ""}>Registrar encaminhamento</button><p class="muted">Este registro não envia o arquivo a um serviço de assinatura.</p>` : ""}</section>
+  ${devolucoes.length ? `<section class="panel"><h2>Devoluções</h2>${devolucoes.map((d) => {
+    const eventos = data.eventos.filter((e) => e.tipo === "versao_devolvida" && e.versaoId === d.id);
+    const respostaNome = config.perfis.find((p) => p.id === d.devolucao.respondidoPor)?.nome || d.devolucao.respondidoPor;
+    return `<div class="version"><h3>Versão ${d.numero} · ${d.devolucao.aberta ? "Aguardando resposta" : "Devolução encerrada"}</h3>${eventos.map((e) => `<p><b>${esc(e.nome)}:</b> ${esc(e.comentario || "Solicitou ajuste.")}</p>`).join("")}${d.devolucao.resposta ? `<p><b>Resposta de ${esc(respostaNome)}:</b> ${esc(d.devolucao.resposta)}</p>` : ""}${d.devolucao.aberta && d.autor === user.id ? `<form data-action="responder"><input type="hidden" name="versaoId" value="${d.id}"><label>Sua resposta<textarea name="resposta" maxlength="2000" required></textarea></label><button>Responder à devolução</button></form>` : ""}</div>`;
+  }).join("")}</section>` : ""}
   <section class="panel"><h2>Histórico do contrato</h2>${data.eventos
     .filter((e) => e.contratoId === c.id)
     .map(
@@ -182,6 +211,8 @@ function eventName(t) {
       encaminhamento_registrado: "Encaminhamento registrado",
       consulta_cerebro: "Consulta ao contexto",
       exemplo_carregado: "Exemplo fictício carregado",
+      versao_devolvida: "Versão devolvida para ajuste",
+      devolucao_respondida: "Resposta à devolução registrada",
     }[t] || t
   );
 }
@@ -227,7 +258,8 @@ function renderBrain(c) {
 }
 function renderChange(a, comp, stale) {
   const finding = comp.execucao.achados?.find((f) => f.alteracaoId === a.id);
-  return `<article class="diff"><header><b>${a.id} · ${esc(labelTipo(a.tipo))}</b>${a.decisao ? ` <span class="badge">${esc(a.decisao)}</span>` : ""}</header><div class="grid"><div class="before"><b>Referência</b><small> · ${esc(a.antes?.local || "Sem trecho")}</small><pre>${esc(a.antes?.texto || "Trecho ausente na referência.")}</pre></div><div class="after"><b>Minuta para revisão</b><small> · ${esc(a.depois?.local || "Sem trecho")}</small><pre>${esc(a.depois?.texto || "Trecho ausente na nova minuta.")}</pre></div></div>${finding ? `<div class="analysis"><h3>Análise para conferência</h3><p>${esc(finding.explicacao)}</p><p>${esc(finding.proposta)}</p>${finding.citacoes.map((c) => `<details><summary>Ver trecho: ${esc(c.fonteId)}</summary><blockquote>${esc(c.trecho)}</blockquote></details>`).join("")}</div>` : ""}<div class="review">${a.comentario ? `<p>${esc(a.revisadoPor)}: ${esc(a.comentario)}<br>Responsável: ${esc(a.responsavel)}</p>` : ""}${roles() && !stale ? `<form data-action="revisar"><input type="hidden" name="comparacaoId" value="${comp.id}"><input type="hidden" name="alteracaoId" value="${a.id}"><div class="grid"><label>Decisão<select name="decisao"><option value="conferida">Conferi o trecho</option><option value="ajustar">Solicitar ajuste</option><option value="encaminhar">Encaminhar para análise</option></select></label><label>Responsável<input name="responsavel" value="${esc(a.responsavel || user.nome)}" maxlength="200" required></label></div><label>Justificativa ou instrução<textarea name="comentario" maxlength="2000" required>${esc(a.comentario)}</textarea></label><button>Registrar revisão</button></form>` : ""}</div></article>`;
+  const candidata = current().versoes.find((v) => v.id === comp.candidataId);
+  return `<article class="diff"><header><b>${a.id} · ${esc(labelTipo(a.tipo))}</b>${a.decisao ? ` <span class="badge">${esc(a.decisao)}</span>` : ""}</header><div class="grid"><div class="before"><b>Referência</b><small> · ${esc(a.antes?.local || "Sem trecho")}</small><pre>${esc(a.antes?.texto || "Trecho ausente na referência.")}</pre></div><div class="after"><b>Minuta para revisão</b><small> · ${esc(a.depois?.local || "Sem trecho")}</small><pre>${esc(a.depois?.texto || "Trecho ausente na nova minuta.")}</pre></div></div>${finding ? `<div class="analysis"><h3>Análise para conferência</h3><p>${esc(finding.explicacao)}</p><p>${esc(finding.proposta)}</p>${finding.citacoes.map((c) => `<details><summary>Ver trecho: ${esc(c.fonteId)}</summary><blockquote>${esc(c.trecho)}</blockquote></details>`).join("")}</div>` : ""}<div class="review">${a.comentario ? `<p>${esc(a.revisadoPor)}: ${esc(a.comentario)}<br>Responsável: ${esc(a.responsavel)}</p>` : ""}${roles() && !stale && candidata?.autor !== user.id ? `<form data-action="revisar"><input type="hidden" name="comparacaoId" value="${comp.id}"><input type="hidden" name="alteracaoId" value="${a.id}"><div class="grid"><label>Decisão<select name="decisao"><option value="conferida">Conferi o trecho</option><option value="ajustar">Solicitar ajuste</option><option value="encaminhar">Encaminhar para análise</option></select></label><label>Responsável<input name="responsavel" value="${esc(a.responsavel || user.nome)}" maxlength="200" required></label></div><label>Justificativa ou instrução<textarea name="comentario" maxlength="2000">${esc(a.comentario)}</textarea></label><button>Registrar revisão</button></form>` : ""}</div></article>`;
 }
 function download(name, bytes, type) {
   const url = URL.createObjectURL(new Blob([bytes], { type }));
@@ -239,15 +271,28 @@ function download(name, bytes, type) {
 }
 function exportReport() {
   const c = current();
+  const versaoAtual = c.versoes.at(-1);
+  const politicaAtual = c.politicas.at(-1);
+  const versaoAtualAprovada = Boolean(versaoAtual && politicaAtual) && c.aprovacoes.some(
+    (a) =>
+      a.versaoId === versaoAtual?.id &&
+      a.hash === versaoAtual?.hash &&
+      a.politicaId === politicaAtual?.id &&
+      !a.revogadaEm,
+  );
   const report = {
     contrato: c,
     eventos: data.eventos.filter((e) => e.contratoId === c.id),
     exportadoEm: new Date().toISOString(),
+    versaoAtualAprovada,
+    ...(!versaoAtualAprovada
+      ? { aviso: "VERSÃO NÃO APROVADA – não use para assinatura" }
+      : {}),
     observacao:
       "Análise assistida. Consulte as decisões humanas e os documentos originais.",
   };
   download(
-    `revisao-${c.id}.json`,
+    `revisao-${c.id}${versaoAtualAprovada ? "" : "-NAO-APROVADA"}.json`,
     JSON.stringify(report, null, 2),
     "application/json",
   );
@@ -256,25 +301,35 @@ async function openSource(vid) {
   source = await api(`documento?contratoId=${selected}&versaoId=${vid}`);
   $("sourceTitle").textContent = source.nome;
   $("sourceMeta").textContent = `SHA-256: ${source.hash}`;
+  $("sourceWarning").textContent =
+    source.aviso || "Esta versão ainda não foi aprovada.";
+  $("sourceWarning").hidden = source.aprovada && !source.aviso;
+  $("downloadSource").textContent = source.aprovada
+    ? "Baixar original"
+    : "Baixar com marca d'água (não aprovada)";
+  $("downloadSource").disabled = !source.base64;
   $("sourceText").innerHTML = source.segmentos
     .map((s) => `<h3>${esc(s.local)}</h3><pre>${esc(s.texto)}</pre>`)
     .join("");
   $("sourceDialog").showModal();
 }
 $("downloadSource").onclick = () =>
+  source?.base64 &&
   download(
     source.nome,
     Uint8Array.from(atob(source.base64), (c) => c.charCodeAt(0)),
     "application/octet-stream",
   );
-$("contracts").onclick = (e) => {
+function selecionarContrato(e) {
   const b = e.target.closest("[data-select]");
   if (b) {
     selected = b.dataset.select;
     renderList();
     renderCase();
   }
-};
+}
+$("contracts").onclick = selecionarContrato;
+$("returned").onclick = selecionarContrato;
 $("search").oninput = renderList;
 $("filter").onchange = renderList;
 $("refresh").onclick = () => busy(refresh, "Atualizando carteira…");

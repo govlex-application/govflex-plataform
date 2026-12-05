@@ -1,12 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { erro } from "./auth.mjs";
+import { degrees, PDFDocument, rgb, StandardFonts } from "pdf-lib";
+import JSZip from "jszip";
+import { erro, perfis } from "./auth.mjs";
 import { extrair, comparar } from "./documentos.mjs";
 import { hash } from "./repositorio.mjs";
 import { analisar } from "./revisao-ia.mjs";
 import { consultarCerebroWorkspace } from "./cerebro.mjs";
 const now = () => new Date().toISOString();
 const id = () => randomUUID();
+const MARCA_DAGUA = "VERSÃO NÃO APROVADA – não use para assinatura";
 const texto = (value, max = 500) =>
   typeof value === "string" && value.trim() && value.length <= max
     ? value.trim()
@@ -47,9 +50,147 @@ const version = (c, vid) => {
   return v;
 };
 const policy = (c) => c.politicas.at(-1) || null;
+export function aprovacaoValida(c, v) {
+  const p = policy(c);
+  if (!p) return false;
+  return c.aprovacoes.some(
+    (a) =>
+      a.versaoId === v.id &&
+      a.hash === v.hash &&
+      a.politicaId === p?.id &&
+      !a.revogadaEm,
+  );
+}
+export function posicaoMarcaDagua(cropBox, larguraPorPonto) {
+  const radianos = (35 * Math.PI) / 180;
+  const cos = Math.cos(radianos);
+  const sin = Math.sin(radianos);
+  const larguraProjetadaPorPonto = larguraPorPonto * cos + sin;
+  const alturaProjetadaPorPonto = larguraPorPonto * sin + cos;
+  const size = Math.min(
+    18,
+    (cropBox.width * 0.9) / larguraProjetadaPorPonto,
+    (cropBox.height * 0.9) / alturaProjetadaPorPonto,
+  );
+  const larguraTexto = larguraPorPonto * size;
+  const alturaTexto = size;
+  const larguraProjetada = larguraTexto * cos + alturaTexto * sin;
+  const alturaProjetada = larguraTexto * sin + alturaTexto * cos;
+  const centroX = cropBox.x + cropBox.width / 2;
+  const centroY = cropBox.y + cropBox.height / 2;
+  return {
+    x: centroX - (larguraProjetada - 2 * alturaTexto * sin) / 2,
+    y: centroY - alturaProjetada / 2,
+    size,
+  };
+}
+function nomeAutor(v) {
+  return (
+    v.autorNome ||
+    perfis.find((p) => p.id === v.autor)?.nome ||
+    v.autor
+  );
+}
+function mensagemDevolucao(v) {
+  return `A versão foi devolvida a ${nomeAutor(v)}. Aguarde a resposta ou uma nova versão.`;
+}
+function nomeComMarcaDagua(nome) {
+  const ponto = nome.lastIndexOf(".");
+  return ponto > 0
+    ? `${nome.slice(0, ponto)}-NAO-APROVADA${nome.slice(ponto)}`
+    : `${nome}-NAO-APROVADA`;
+}
+function encontrarSecaoFinal(conteudoCorpo) {
+  const tags = /<(\/?)w:sectPr(?=[\s>\/])[^>]*?(\/?)>/g;
+  const secoes = [];
+  let profundidade = 0;
+  let inicioSecao = null;
+  for (const tag of conteudoCorpo.matchAll(tags)) {
+    const fimTag = tag.index + tag[0].length;
+    if (tag[1]) {
+      if (profundidade === 0) continue;
+      profundidade -= 1;
+      if (profundidade === 0 && inicioSecao !== null) {
+        secoes.push({ inicio: inicioSecao, fim: fimTag });
+        inicioSecao = null;
+      }
+    } else if (tag[2]) {
+      if (profundidade === 0)
+        secoes.push({ inicio: tag.index, fim: fimTag });
+    } else {
+      if (profundidade === 0) inicioSecao = tag.index;
+      profundidade += 1;
+    }
+  }
+  const secaoFinal = secoes.at(-1);
+  return secaoFinal && /^\s*$/.test(conteudoCorpo.slice(secaoFinal.fim))
+    ? secaoFinal
+    : null;
+}
+async function aplicarMarcaDagua(v) {
+  const bytes = Buffer.from(v.base64, "base64");
+  const ext = v.nome.toLowerCase().split(".").pop();
+  if (ext === "md" || ext === "txt") {
+    const original = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return Buffer.from(
+      `${MARCA_DAGUA}\n\n${original}\n\n${MARCA_DAGUA}\n`,
+      "utf8",
+    );
+  }
+  if (ext === "docx") {
+    const zip = await JSZip.loadAsync(bytes);
+    const arquivo = zip.file("word/document.xml");
+    if (!arquivo) throw new Error("Documento DOCX sem conteúdo.");
+    let xml = await arquivo.async("string");
+    const corpo = xml.match(/<w:body(?:\s[^>]*)?>/);
+    if (!corpo || !xml.includes("</w:body>"))
+      throw new Error("Estrutura DOCX inválida.");
+    const paragrafo = `<w:p><w:r><w:rPr><w:b/><w:color w:val="C00000"/></w:rPr><w:t>${MARCA_DAGUA}</w:t></w:r></w:p>`;
+    const inicioCorpo = corpo.index + corpo[0].length;
+    const fimCorpo = xml.indexOf("</w:body>", inicioCorpo);
+    const conteudoCorpo = xml.slice(inicioCorpo, fimCorpo);
+    const secaoFinal = encontrarSecaoFinal(conteudoCorpo);
+    xml = `${xml.slice(0, inicioCorpo)}${paragrafo}${xml.slice(inicioCorpo)}`;
+    if (secaoFinal) {
+      const posicaoSecao = inicioCorpo + secaoFinal.inicio + paragrafo.length;
+      xml = `${xml.slice(0, posicaoSecao)}${paragrafo}${xml.slice(posicaoSecao)}`;
+    } else {
+      const fimComMarca = xml.indexOf("</w:body>", inicioCorpo);
+      xml = `${xml.slice(0, fimComMarca)}${paragrafo}${xml.slice(fimComMarca)}`;
+    }
+    zip.file("word/document.xml", xml);
+    return zip.generateAsync({
+      type: "nodebuffer",
+      compression: "DEFLATE",
+    });
+  }
+  if (ext === "pdf") {
+    const documento = await PDFDocument.load(bytes);
+    const fonte = await documento.embedFont(StandardFonts.Helvetica);
+    for (const pagina of documento.getPages()) {
+      const posicao = posicaoMarcaDagua(
+        pagina.getCropBox(),
+        fonte.widthOfTextAtSize(MARCA_DAGUA, 1),
+      );
+      pagina.drawText(MARCA_DAGUA, {
+        x: posicao.x,
+        y: posicao.y,
+        size: posicao.size,
+        font: fonte,
+        color: rgb(0.5, 0.5, 0.5),
+        opacity: 0.45,
+        rotate: degrees(35),
+      });
+    }
+    return Buffer.from(await documento.save());
+  }
+  return null;
+}
 export function elegibilidade(c) {
   const v = c.versoes.at(-1);
   if (!v) return { pode: false, motivo: "Anexe uma minuta." };
+  if (v.devolucao?.aberta)
+    return { pode: false, motivo: mensagemDevolucao(v) };
   if (v.extracao.status !== "concluida")
     return { pode: false, motivo: "Confira a extração do documento." };
   const p = policy(c);
@@ -72,14 +213,7 @@ export function elegibilidade(c) {
         motivo: "Conclua a revisão das alterações da última comparação.",
       };
   }
-  const ap = c.aprovacoes.find(
-    (a) =>
-      a.versaoId === v.id &&
-      a.hash === v.hash &&
-      a.politicaId === p?.id &&
-      !a.revogadaEm,
-  );
-  if (!ap)
+  if (!aprovacaoValida(c, v))
     return {
       pode: false,
       motivo: "A versão atual ainda precisa de aprovação.",
@@ -163,12 +297,30 @@ export async function operar({ repo, user, acao, body, chamarModelo }) {
   const c = acessar(state, user, body.contratoId);
   if (acao === "documento") {
     const v = version(c, body.versaoId);
+    const aprovada = aprovacaoValida(c, v);
+    let base64 = v.base64;
+    let nome = v.nome;
+    let aviso;
+    if (!aprovada) {
+      nome = nomeComMarcaDagua(v.nome);
+      try {
+        const marcada = await aplicarMarcaDagua(v);
+        if (!marcada) throw new Error("Formato sem suporte.");
+        base64 = marcada.toString("base64");
+      } catch {
+        base64 = null;
+        aviso =
+          "Não foi possível aplicar a marca d’água neste formato. O arquivo não foi liberado para download.";
+      }
+    }
     return {
-      nome: v.nome,
-      base64: v.base64,
+      nome,
+      base64,
       hash: v.hash,
       segmentos: v.segmentos,
       extracao: v.extracao,
+      aprovada,
+      aviso,
     };
   }
   if (acao === "consultar") {
@@ -214,6 +366,14 @@ export async function operar({ repo, user, acao, body, chamarModelo }) {
   if (acao === "anexar") {
     if (c.versoes.length >= 20)
       throw erro(400, "Limite do piloto: 20 versões por contrato.");
+    const anterior = c.versoes.at(-1);
+    let fechouDevolucao = false;
+    if (anterior?.devolucao?.aberta) {
+      anterior.devolucao.aberta = false;
+      anterior.devolucao.fechadaEm = now();
+      anterior.devolucao.fechadaPor = user.id;
+      fechouDevolucao = true;
+    }
     const doc = await extrair(body);
     if (c.versoes.some((v) => v.hash === doc.hash))
       throw erro(409, "Você já anexou este arquivo.");
@@ -223,8 +383,9 @@ export async function operar({ repo, user, acao, body, chamarModelo }) {
       numero: c.versoes.length + 1,
       tipo: "minuta",
       autor: user.id,
+      autorNome: user.nome,
       data: now(),
-      anteriorId: c.versoes.at(-1)?.id || null,
+      anteriorId: anterior?.id || null,
     });
     c.solicitacoes.forEach((s) => {
       if (s.status === "pendente") s.status = "superada";
@@ -233,6 +394,7 @@ export async function operar({ repo, user, acao, body, chamarModelo }) {
       versaoId: c.versoes.at(-1).id,
       hash: doc.hash,
       extracao: doc.extracao.status,
+      fechouDevolucao,
     });
   } else if (acao === "politica") {
     revisor(user);
@@ -310,6 +472,17 @@ export async function operar({ repo, user, acao, body, chamarModelo }) {
   } else if (acao === "revisar") {
     revisor(user);
     const comparison = c.comparacoes.find((x) => x.id === body.comparacaoId);
+    const candidata = c.versoes.find(
+      (v) => v.id === comparison?.candidataId,
+    );
+    if (
+      candidata?.autor === user.id &&
+      ["revisor", "aprovador"].includes(user.papel)
+    )
+      throw erro(
+        403,
+        "Você editou esta versão. Outra pessoa do Jurídico precisa revisá-la.",
+      );
     const change = comparison?.alteracoes.find(
       (x) => x.id === body.alteracaoId,
     );
@@ -324,7 +497,10 @@ export async function operar({ repo, user, acao, body, chamarModelo }) {
       );
     if (!["conferida", "ajustar", "encaminhar"].includes(body.decisao))
       throw erro(400, "Decisão inválida.");
-    const comentario = texto(body.comentario, 2000);
+    const comentario =
+      typeof body.comentario === "string" ? body.comentario.trim() : "";
+    if (comentario.length > 2000)
+      throw erro(400, "O comentário deve ter até 2000 caracteres.");
     Object.assign(change, {
       decisao: body.decisao,
       comentario,
@@ -332,6 +508,36 @@ export async function operar({ repo, user, acao, body, chamarModelo }) {
       revisadoPor: user.id,
       revisadoEm: now(),
     });
+    if (comentario || body.decisao === "ajustar") {
+      const superouSolicitacao = c.solicitacoes.some(
+        (s) =>
+          s.versaoId === candidata.id &&
+          s.status === "pendente",
+      );
+      c.solicitacoes.forEach((s) => {
+        if (s.versaoId === candidata.id && s.status === "pendente")
+          s.status = "superada";
+      });
+      if (candidata.devolucao?.aberta) {
+        if (!candidata.devolucao.alteracaoIds.includes(change.id))
+          candidata.devolucao.alteracaoIds.push(change.id);
+      } else {
+        candidata.devolucao = {
+          aberta: true,
+          para: candidata.autor,
+          por: user.id,
+          em: now(),
+          alteracaoIds: [change.id],
+        };
+      }
+      registrar(state, user, c, "versao_devolvida", {
+        versaoId: candidata.id,
+        para: candidata.autor,
+        alteracaoId: change.id,
+        comentario,
+        superouSolicitacao,
+      });
+    }
     registrar(state, user, c, "alteracao_revisada", {
       comparacaoId: comparison.id,
       alteracaoId: change.id,
@@ -344,6 +550,15 @@ export async function operar({ repo, user, acao, body, chamarModelo }) {
     const v = version(c, body.versaoId),
       p = policy(c),
       day = now().slice(0, 10);
+    if (
+      v.autor === user.id &&
+      ["revisor", "aprovador"].includes(user.papel)
+    )
+      throw erro(
+        403,
+        "Você editou esta versão. Outra pessoa do Jurídico precisa revisá-la.",
+      );
+    if (v.devolucao?.aberta) throw erro(409, mensagemDevolucao(v));
     if (v.id !== c.versoes.at(-1)?.id || v.extracao.status !== "concluida")
       throw erro(
         409,
@@ -382,14 +597,31 @@ export async function operar({ repo, user, acao, body, chamarModelo }) {
       hash: v.hash,
       politicaId: p.id,
     });
+  } else if (acao === "responder") {
+    const v = version(c, body.versaoId);
+    if (v.autor !== user.id)
+      throw erro(403, "Só quem enviou esta versão pode responder à devolução.");
+    if (!v.devolucao?.aberta)
+      throw erro(409, "Não há devolução aberta para esta versão.");
+    const resposta = texto(body.resposta, 2000);
+    v.devolucao.aberta = false;
+    v.devolucao.resposta = resposta;
+    v.devolucao.respondidoEm = now();
+    v.devolucao.respondidoPor = user.id;
+    registrar(state, user, c, "devolucao_respondida", {
+      versaoId: v.id,
+      resposta,
+    });
   } else if (acao === "aprovar") {
     if (user.papel !== "aprovador" || c.valor > user.limite)
       throw erro(403, "Seu perfil não tem alçada para este valor.");
-    const s = c.solicitacoes.find(
-      (s) => s.id === body.solicitacaoId && s.status === "pendente",
-    );
+    const s = c.solicitacoes.find((s) => s.id === body.solicitacaoId);
+    const versaoSolicitada = s && c.versoes.find((v) => v.id === s.versaoId);
+    if (versaoSolicitada?.devolucao?.aberta)
+      throw erro(409, mensagemDevolucao(versaoSolicitada));
     if (
       !s ||
+      s.status !== "pendente" ||
       s.versaoId !== c.versoes.at(-1)?.id ||
       s.politicaId !== policy(c)?.id
     )
@@ -488,73 +720,134 @@ export async function operar({ repo, user, acao, body, chamarModelo }) {
   await gravar(repo, state, user);
   return summary(c);
 }
-export async function carregarExemplo(repo, user) {
-  if (!user.simulado)
-    throw erro(403, "Exemplo disponível apenas na demonstração.");
-  const state = await repo.ler(user.organizacao);
-  if (!user.carteiras.includes("Fornecedores TI"))
-    throw erro(403, "Escolha um perfil da carteira Fornecedores TI.");
-  if (state.contratos.some((c) => c.exemplo))
-    throw erro(409, "O exemplo já está na carteira.");
-  const versions = [];
-  for (const num of [3, 4]) {
-    const bytes = await readFile(
-      new URL(`../../fontes/drive/CTR-2026-0147_v${num}.md`, import.meta.url),
-    );
-    versions.push({
-      ...(await extrair({
-        nome: `CTR-2026-0147_v${num}.md`,
-        base64: bytes.toString("base64"),
-      })),
-      id: id(),
-      numero: versions.length + 1,
-      tipo: "minuta",
-      autor: user.id,
-      data: now(),
-    });
-  }
-  const p = {
-    id: id(),
-    titulo: "Orientação de contratação de nuvem (fictícia)",
-    texto:
-      "Para contratos de nuvem da carteira Fornecedores TI, revisar limite de responsabilidade, prazo de notificação de incidentes e aviso de rescisão. Mudanças nessas condições exigem nova revisão do Jurídico. Aprovações são específicas por versão e arquivo.",
-    inicio: "2026-01-01",
-    fim: "2027-12-31",
-    autor: user.id,
-    data: now(),
-  };
-  p.hash = hash(p.texto);
-  const c = {
-    id: id(),
-    exemplo: true,
-    organizacao: user.organizacao,
+const EXEMPLOS = [
+  {
+    id: "CTR-2026-0147",
     carteira: "Fornecedores TI",
+    arquivos: [3, 4].map((n) => `CTR-2026-0147_v${n}.md`),
     objeto: "Serviços de nuvem para o e-commerce",
     contraparte: "DataPonte Tecnologia (fictícia)",
     valor: 1200000,
-    moeda: "BRL",
-    criadoPor: user.id,
-    criadoEm: now(),
-    versoes: versions,
-    politicas: [p],
-    comparacoes: [],
-    solicitacoes: [],
-    encaminhamentos: [],
-    aprovacoes: [
-      {
+    autorVersao: "joao.prado",
+    tituloOrientacao: "Orientação de contratação de nuvem (fictícia)",
+    textoOrientacao:
+      "Para contratos de nuvem da carteira Fornecedores TI, revisar limite de responsabilidade, prazo de notificação de incidentes e aviso de rescisão. Mudanças nessas condições exigem nova revisão do Jurídico. Aprovações são específicas por versão e arquivo.",
+    versaoAprovada: 0,
+  },
+  {
+    id: "CTR-2026-0152",
+    carteira: "Agências",
+    arquivos: ["CTR-2026-0152_v1.md"],
+    objeto: "Campanha de Natal 2026",
+    contraparte: "Faro Criativo Comunicação (fictícia)",
+    valor: 380000,
+    autorVersao: "carla.mendes",
+    tituloOrientacao: "Orientação para campanhas de marketing (fictícia)",
+    textoOrientacao:
+      "Para campanhas de marketing, confira o valor, o prazo e a aprovação das peças antes de seguir para aprovação final.",
+    versaoAprovada: 0,
+  },
+  {
+    id: "CTR-2026-0163",
+    carteira: "Logística",
+    arquivos: ["CTR-2026-0163_v1.md", "CTR-2026-0163_v2.md"],
+    objeto: "Transporte de mercadorias para lojas do Sudeste",
+    contraparte: "TransLeste Logística (fictícia)",
+    valor: 640000,
+    autorVersao: "joao.prado",
+    tituloOrientacao: "Orientação para transporte de mercadorias (fictícia)",
+    textoOrientacao:
+      "Para contratos de transporte, confira o prazo de entrega, a responsabilidade por avarias e o índice de reajuste.",
+    versaoAprovada: 0,
+  },
+];
+
+export const CONTRATOS_EXEMPLO = EXEMPLOS.map(({ id, contraparte }) => ({
+  id,
+  contraparte,
+}));
+
+export async function carregarExemplo(repo, user) {
+  if (!user.simulado)
+    throw erro(403, "Exemplos disponíveis apenas na demonstração.");
+  const state = await repo.ler(user.organizacao);
+  const disponiveis = EXEMPLOS.filter((exemplo) =>
+    user.carteiras.includes(exemplo.carteira),
+  );
+  if (!disponiveis.length)
+    throw erro(403, "Seu perfil não tem uma carteira com exemplo disponível.");
+  const pendentes = disponiveis.filter(
+    (exemplo) =>
+      !state.contratos.some(
+        (c) => c.exemplo && c.carteira === exemplo.carteira,
+      ),
+  );
+  if (!pendentes.length)
+    throw erro(409, "Os exemplos das suas carteiras já estão carregados.");
+
+  const carregados = [];
+  for (const exemplo of pendentes) {
+    const versions = [];
+    for (const arquivo of exemplo.arquivos) {
+      const bytes = await readFile(
+        new URL(`../../fontes/drive/${arquivo}`, import.meta.url),
+      );
+      versions.push({
+        ...(await extrair({
+          nome: arquivo,
+          base64: bytes.toString("base64"),
+        })),
         id: id(),
-        versaoId: versions[0].id,
-        hash: versions[0].hash,
-        politicaId: p.id,
-        aprovador: "marina.castro",
+        numero: versions.length + 1,
+        tipo: "minuta",
+        autor: exemplo.autorVersao,
+        autorNome: nomeAutor({ autor: exemplo.autorVersao }),
         data: now(),
-        justificativa: "Aprovação de referência para a demonstração.",
-        simulado: true,
-      },
-    ],
-  };
-  state.contratos.push(c);
-  registrar(state, user, c, "exemplo_carregado");
+      });
+    }
+    const p = {
+      id: id(),
+      titulo: exemplo.tituloOrientacao,
+      texto: exemplo.textoOrientacao,
+      inicio: "2026-01-01",
+      fim: "2027-12-31",
+      autor: user.id,
+      data: now(),
+    };
+    p.hash = hash(p.texto);
+    const c = {
+      id: id(),
+      exemplo: true,
+      organizacao: user.organizacao,
+      carteira: exemplo.carteira,
+      objeto: exemplo.objeto,
+      contraparte: exemplo.contraparte,
+      valor: exemplo.valor,
+      moeda: "BRL",
+      criadoPor: user.id,
+      criadoEm: now(),
+      versoes: versions,
+      politicas: [p],
+      comparacoes: [],
+      solicitacoes: [],
+      encaminhamentos: [],
+      aprovacoes: [
+        {
+          id: id(),
+          versaoId: versions[exemplo.versaoAprovada].id,
+          hash: versions[exemplo.versaoAprovada].hash,
+          politicaId: p.id,
+          aprovador: "marina.castro",
+          data: now(),
+          justificativa: "Aprovação de referência para a demonstração.",
+          simulado: true,
+        },
+      ],
+    };
+    state.contratos.push(c);
+    registrar(state, user, c, "exemplo_carregado");
+    carregados.push(c);
+  }
   await gravar(repo, state, user);
-  return summary(c);
+  return summary(carregados[0]);
 }

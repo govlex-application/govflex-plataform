@@ -1,0 +1,28 @@
+{
+  "contatoCadastrado": {
+    "nome": "Helena Duarte",
+    "cargo": "Sócia administradora",
+    "email": "helena.duarte@dataponte.example"
+  },
+  "aceites": [
+    {
+      "id": "ACE-01",
+      "contratoId": "CTR-2026-0147",
+      "versao": "v3",
+      "hashSha256": "cbe4814a86057b65dd31354bb01e27f95feafd0375caf78aff3d7e6c697f35ce",
+      "de": "helena.duarte@dataponte.example",
+      "recebidoEm": "2026-12-04T09:15:00-03:00",
+      "texto": "De acordo com a versão v3 do contrato CTR-2026-0147."
+    },
+    {
+      "id": "ACE-02",
+      "contratoId": "CTR-2026-0147",
+      "versao": "v4",
+      "hashSha256": "92a0fbc59e64f9db3230b3a8d94f36ddf340b3804c7687aeab2fb31486899641",
+      "de": "helena.duarte@dataponte.example",
+      "recebidoEm": "2026-12-05T10:20:00-03:00",
+      "texto": "De acordo com a versão v4, com os ajustes que pedimos nas cláusulas 9, 11 e 14."
+    }
+  ],
+  "observacao": "Aceite recebido por e-mail do contato cadastrado. A autenticidade do e-mail não é verificada nesta demonstração."
+}

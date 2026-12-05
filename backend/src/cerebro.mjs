@@ -492,6 +492,18 @@ export function avaliarContratoWorkspace({
 
   controles.push(
     ctrl(
+      "R1",
+      "R",
+      "Recuperação de evidências e lacunas",
+      conflitos.length || lacunas.length ? "alerta" : "ok",
+      conflitos.length || lacunas.length
+        ? `${evidencias.length} evidência(s) recuperada(s); ${conflitos.length} conflito(s) e ${lacunas.length} lacuna(s) sinalizada(s).`
+        : `${evidencias.length} evidência(s) recuperada(s) sem conflitos nem lacunas pendentes.`,
+    ),
+  );
+
+  controles.push(
+    ctrl(
       "A1",
       "A",
       "Escopo da IA",
