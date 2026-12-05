@@ -934,35 +934,32 @@ function respostaLocal({
       }
       const atual = c.versoes.at(-1);
       const politica = c.politicas.at(-1);
-      const compAtual =
-        atual && politica
-          ? c.comparacoes
-              .filter(
-                (x) =>
-                  x.candidataId === atual.id && x.politicaId === politica.id,
-              )
-              .at(-1) || null
-          : null;
+      const compAtual = atual
+        ? c.comparacoes
+            .filter(
+              (x) =>
+                x.candidataId === atual.id &&
+                (!politica || x.politicaId === politica.id),
+            )
+            .at(-1) || null
+        : null;
       if (!compAtual) {
-        return `- ${c.contraparte}: a versão ${atual.numero} ainda não foi comparada com a referência na orientação vigente. Execute a comparação para ver as alterações.`;
+        return `- ${c.contraparte}: a versão ${atual.numero} ainda não foi comparada com a referência${politica ? " na orientação vigente" : ""}. Execute a comparação para ver as alterações.`;
       }
-      const av = avaliarContratoWorkspace({
-        state: { ...state, contratos: escopo },
-        user,
-        contratoId: c.id,
-        agora,
-      });
-      if (!av.mudancas.length) {
+      const mudancas = Array.isArray(compAtual.alteracoes)
+        ? compAtual.alteracoes
+        : [];
+      if (!mudancas.length) {
         return `- ${c.contraparte}: nenhuma diferença textual registrada na comparação atual.`;
       }
-      const resumoMud = av.mudancas
+      const resumoMud = mudancas
         .slice(0, 3)
         .map(
           (m) =>
-            `${m.id} (${m.tipo}): ${(m.depois || m.antes || "").slice(0, 120)}`,
+            `${m.id} (${m.tipo}): ${(m.depois?.texto || m.antes?.texto || m.depois || m.antes || "").slice(0, 120)}`,
         )
         .join("; ");
-      return `- ${c.contraparte}: ${av.mudancas.length} alteração(ões) detectada(s): ${resumoMud}.`;
+      return `- ${c.contraparte}: ${mudancas.length} alteração(ões) detectada(s): ${resumoMud}.${!politica ? " (Comparação feita sem orientação interna vigente.)" : ""}`;
     });
     return {
       texto: `Alterações identificadas:\n${linhas.join("\n")}`,

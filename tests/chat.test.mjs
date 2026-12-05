@@ -557,6 +557,33 @@ test("chat informa quando nova minuta ainda não foi comparada em vez de dizer q
   });
   assert.match(r.resposta, /ainda não foi comparada/i);
   assert.doesNotMatch(r.resposta, /nenhuma alteração pendente|nenhuma diferença/i);
+
+  // Comparação concluída sem orientação vigente ainda exibe as alterações registradas
+  const atual = dataPonte.versoes.at(-1);
+  dataPonte.politicas = [];
+  dataPonte.comparacoes = [
+    {
+      id: "cmp-sem-pol",
+      referenciaId: dataPonte.versoes[0].id,
+      candidataId: atual.id,
+      politicaId: null,
+      alteracoes: [
+        {
+          id: "ALT-1",
+          tipo: "alterada",
+          depois: { texto: "Prazo alterado para 45 dias" },
+        },
+      ],
+    },
+  ];
+  const rSemPol = await conversarSobreContratos({
+    state,
+    user: ana,
+    contratoId: dataPonte.id,
+    mensagem: "O que mudou entre as versões?",
+  });
+  assert.match(rSemPol.resposta, /ALT-1/);
+  assert.doesNotMatch(rSemPol.resposta, /ainda não foi comparada/i);
 });
 
 test("chat simulado preserva contrato mencionado no histórico em perguntas de seguimento", async () => {
