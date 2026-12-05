@@ -127,6 +127,26 @@ test("usuário sem acesso tem pergunta sobre outro contrato bloqueada antes de c
   assert.equal(rDireto.bloqueadoPorAcesso, true);
   assert.equal(rDireto.resposta, RESPOSTA_SEM_ACESSO);
   assert.equal(modeloChamado, false);
+
+  // Não pode funcionar como oráculo de existência: contraparte restrita e inexistente dão resposta idêntica
+  const rRestrita = await conversarSobreContratos({
+    state,
+    user: carla,
+    mensagem: "Qual é o valor do contrato da DataPonte?",
+    chamarModelo: mockQueNaoDeveRodar,
+  });
+  const rInexistente = await conversarSobreContratos({
+    state,
+    user: carla,
+    mensagem: "Qual é o valor do contrato da EmpresaFantasma?",
+    chamarModelo: mockQueNaoDeveRodar,
+  });
+  assert.equal(rRestrita.bloqueadoPorAcesso, rInexistente.bloqueadoPorAcesso);
+  assert.equal(rRestrita.motivoBloqueio, rInexistente.motivoBloqueio);
+  assert.equal(rRestrita.modo, rInexistente.modo);
+  assert.equal(rRestrita.resposta, rInexistente.resposta);
+  assert.deepEqual(rRestrita.contratosCitados, rInexistente.contratosCitados);
+  assert.equal(modeloChamado, false);
 });
 
 test("ferramentas da IA isolam contratos autorizados e bloqueiam tentativa de acesso ou vazamento na saída", async () => {

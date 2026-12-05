@@ -232,6 +232,142 @@ function contemTermo(textoNormalizado, termoNormalizado) {
   return re.test(textoNormalizado);
 }
 
+const TERMOS_DOMINIO_AUTORIZADOS = new Set([
+  "sla",
+  "lgpd",
+  "cnpj",
+  "cpf",
+  "pdf",
+  "docx",
+  "brl",
+  "usd",
+  "ti",
+  "ia",
+  "ai",
+  "cogfra",
+  "govflex",
+  "govlex",
+  "juridico",
+  "compliance",
+  "financeiro",
+  "diretoria",
+  "gerencia",
+  "clausula",
+  "anexo",
+  "versao",
+  "secao",
+  "pagina",
+  "minuta",
+  "contrato",
+  "contratos",
+  "politica",
+  "orientacao",
+  "aprovacao",
+  "revisao",
+  "bedrock",
+  "aws",
+  "nda",
+  "dpa",
+  "kpi",
+  "roi",
+  "erp",
+  "saas",
+  "api",
+  "sso",
+  "oidc",
+  "confidencialidade",
+  "rescisao",
+  "multa",
+  "pagamento",
+  "prazo",
+  "vigencia",
+  "indenizacao",
+  "garantia",
+  "fornecedor",
+  "contratada",
+  "contratante",
+  "objeto",
+  "valor",
+  "reajuste",
+  "foro",
+  "penalidade",
+  "entrega",
+  "incidente",
+  "seguranca",
+  "privacidade",
+  "propriedade",
+  "intelectual",
+  "exclusividade",
+  "subcontratacao",
+  "renovacao",
+  "cancelamento",
+  "assinatura",
+]);
+
+const QUALIFICADORES_CARTEIRA_GENERICOS = new Set([
+  "atual",
+  "autorizada",
+  "autorizadas",
+  "com",
+  "disponivel",
+  "disponiveis",
+  "esta",
+  "estao",
+  "geral",
+  "inteira",
+  "minha",
+  "minhas",
+  "nao",
+  "nossa",
+  "nossas",
+  "para",
+  "por",
+  "possui",
+  "que",
+  "sem",
+  "sua",
+  "suas",
+  "tem",
+  "toda",
+  "todas",
+]);
+
+const NOMES_GENERICOS_CONTRATO = new Set([
+  "atual",
+  "anterior",
+  "aprovada",
+  "aprovado",
+  "area",
+  "carteira",
+  "clausula",
+  "cliente",
+  "contraparte",
+  "empresa",
+  "equipe",
+  "fornecedor",
+  "mesma",
+  "mesmo",
+  "minuta",
+  "nova",
+  "novo",
+  "orientacao",
+  "outra",
+  "outro",
+  "parceiro",
+  "plataforma",
+  "politica",
+  "produto",
+  "projeto",
+  "quais",
+  "qual",
+  "servico",
+  "sistema",
+  "software",
+  "terceiro",
+  "versao",
+  "vigente",
+]);
+
 function extrairIdsCtr(texto) {
   return [...new Set(normalizar(texto).match(/ctr-\d{4}-\d{4}/g) || [])];
 }
@@ -245,6 +381,87 @@ function idsCtrPermitidos(autorizados) {
     }
   }
   return permitidos;
+}
+
+function referenciaForaDoEscopo(pergunta, escopo, carteirasUsuario = []) {
+  const norm = normalizar(pergunta);
+  const ctrPermitidos = idsCtrPermitidos(escopo);
+  const idsPermitidos = new Set(escopo.map((c) => normalizar(c.id)));
+  const carteirasPermitidas = (carteirasUsuario || []).map((k) => normalizar(k));
+  const palavrasAutorizadas = new Set();
+  for (const c of escopo) {
+    for (const p of palavrasRelevantes(c.contraparte)) palavrasAutorizadas.add(p);
+    for (const p of palavrasRelevantes(c.objeto)) palavrasAutorizadas.add(p);
+  }
+  for (const cart of carteirasPermitidas) {
+    for (const p of cart.match(/\p{L}{2,}/gu) || []) palavrasAutorizadas.add(p);
+  }
+
+  for (const ctr of extrairIdsCtr(norm)) {
+    if (!ctrPermitidos.has(ctr)) return true;
+  }
+
+  const uuids =
+    norm.match(
+      /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g,
+    ) || [];
+  for (const u of uuids) {
+    if (!idsPermitidos.has(u)) return true;
+  }
+
+  const idsExplicitos =
+    norm.match(/\bcontrato\s+([a-z]{2,}-[a-z0-9-]{2,})\b/g) || [];
+  for (const m of idsExplicitos) {
+    const candidato = m.replace(/^contrato\s+/, "").trim();
+    if (!idsPermitidos.has(candidato) && !ctrPermitidos.has(candidato)) {
+      return true;
+    }
+  }
+
+  const reCarteira =
+    /\bcarteiras?\s+(?:de\s+|da\s+|do\s+)?([\p{L}][\p{L}0-9-]*(?:\s+[\p{L}][\p{L}0-9-]*){0,2})/giu;
+  for (const match of pergunta.matchAll(reCarteira)) {
+    const bruto = match[1].trim();
+    const palavras = normalizar(bruto).split(/\s+/).filter(Boolean);
+    if (!palavras.length) continue;
+    if (QUALIFICADORES_CARTEIRA_GENERICOS.has(palavras[0])) continue;
+    const frase = palavras.join(" ");
+    const autorizada = carteirasPermitidas.some(
+      (k) => k === frase || k.startsWith(frase) || frase.startsWith(k),
+    );
+    if (!autorizada) return true;
+  }
+
+  const reEntidade =
+    /\b(?:contrato|minuta|proposta|fornecedor|contraparte|empresa)\s+(?:da|do|com)\s+([\p{L}][\p{L}0-9.&-]*(?:\s+[\p{L}][\p{L}0-9.&-]*){0,2})/giu;
+  for (const match of pergunta.matchAll(reEntidade)) {
+    const palavras = (normalizar(match[1]).match(/\p{L}{3,}/gu) || []).filter(
+      (p) => !STOPWORDS_CONTRAPARTE.has(p) && !NOMES_GENERICOS_CONTRATO.has(p),
+    );
+    if (!palavras.length) continue;
+    const bateAutorizado = palavras.some(
+      (p) => palavrasAutorizadas.has(p) || TERMOS_DOMINIO_AUTORIZADOS.has(p),
+    );
+    if (!bateAutorizado) return true;
+  }
+
+  const reProprio =
+    /(?<=[^\s.!?\n:]\s+)([\p{Lu}][\p{L}0-9.&-]{2,}(?:\s+[\p{Lu}][\p{L}0-9.&-]{2,})*)/gu;
+  for (const match of pergunta.matchAll(reProprio)) {
+    const palavras = (normalizar(match[1]).match(/\p{L}{3,}/gu) || []).filter(
+      (p) => !STOPWORDS_CONTRAPARTE.has(p),
+    );
+    if (!palavras.length) continue;
+    const tudoReconhecido = palavras.every(
+      (p) =>
+        palavrasAutorizadas.has(p) ||
+        TERMOS_DOMINIO_AUTORIZADOS.has(p) ||
+        NOMES_GENERICOS_CONTRATO.has(p),
+    );
+    if (!tudoReconhecido) return true;
+  }
+
+  return false;
 }
 
 function coletarTermosNaoAutorizados({ state, user, autorizados, outrosContratos = [] }) {
@@ -706,24 +923,14 @@ export async function conversarSobreContratos({
     escopo = [alvo];
   }
 
-  const bloqueio = coletarTermosNaoAutorizados({
-    state,
-    user,
-    autorizados,
-    outrosContratos,
-  });
-
-  const hitsEntrada = citaAlgoNaoAutorizado(pergunta, bloqueio, {
-    verificarCarteiras: true,
-  });
-  if (hitsEntrada.length) {
+  if (referenciaForaDoEscopo(pergunta, escopo, user.carteiras)) {
     return {
       id: randomUUID(),
       mensagem: pergunta,
       resposta: RESPOSTA_SEM_ACESSO,
       contratosCitados: [],
       bloqueadoPorAcesso: true,
-      motivoBloqueio: "referencia_nao_autorizada",
+      motivoBloqueio: "fora_do_escopo_autorizado",
       modo: "regras",
       modelo: "regras",
       promptVersao: PROMPT_CHAT_VERSAO,
@@ -731,6 +938,13 @@ export async function conversarSobreContratos({
       respondidoEm: agora.toISOString(),
     };
   }
+
+  const bloqueio = coletarTermosNaoAutorizados({
+    state,
+    user,
+    autorizados,
+    outrosContratos,
+  });
 
   if (
     process.env.IA_SIMULADA === "true" &&
