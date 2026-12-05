@@ -16,7 +16,10 @@ PAPEL=arn:aws:iam::$CONTA:role/govflex-lambda-role
 echo "> fontes em s3://$FONTES"
 # as fontes que mudam com o cenário ficam em cenarios/N e são copiadas para a chave ativa
 aws s3 sync fontes "s3://$FONTES" --only-show-errors
-aws s3 cp fontes/cenarios/1 "s3://$FONTES/" --recursive --only-show-errors
+# só na primeira vez: um novo deploy não pode apagar um envio já registrado
+if ! aws s3api head-object --bucket "$FONTES" --key sistema-contratos/CTR-2026-0147.json >/dev/null 2>&1; then
+  aws s3 cp fontes/cenarios/1 "s3://$FONTES/" --recursive --only-show-errors
+fi
 
 echo "> lambda $FUNCAO"
 rm -f .dist/lambda.zip && mkdir -p .dist
