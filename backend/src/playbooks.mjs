@@ -90,26 +90,30 @@ const PLAYBOOKS_LIST = [
           "A Agência cede integralmente à Contratante os direitos patrimoniais sobre as peças e criações aprovadas, para uso em território nacional em meios digitais e impressos.",
       },
       {
-        id: "PB-AG-APROV",
-        tema: "Aprovação de peças e cronograma",
-        riscoPadrao: "medio",
-        areaAdicional: "Marketing",
-        gatilhos: [/aprova[çc][ãa]o|veicula[çc][ãa]o|cronograma|campanha|prazo/i],
-        padrao:
-          "Nenhuma peça pode ser veiculada sem aprovação escrita da área de Marketing.",
-        alternativa:
-          "Toda veiculação depende de aprovação formal prévia da Contratante, respondendo a Agência por custos decorrentes de publicação sem aceite registrado.",
-      },
-      {
         id: "PB-AG-PAG",
         tema: "Pagamento e valor da campanha",
         riscoPadrao: "medio",
         areaAdicional: "Finanças",
-        gatilhos: [/pagamento|valor|nota fiscal|fatura|reajuste|or[çc]amento/i],
+        gatilhos: [
+          /pagamento|parcela|vencimento|valor|nota fiscal|fatura|reajuste|or[çc]amento/i,
+        ],
         padrao:
           "Pagamento vinculado à entrega das etapas aprovadas, em 30 dias da nota fiscal.",
         alternativa:
           "Os pagamentos observarão o cronograma de entregas aprovadas, com vencimento em 30 (trinta) dias após emissão da nota fiscal.",
+      },
+      {
+        id: "PB-AG-APROV",
+        tema: "Aprovação de peças e cronograma",
+        riscoPadrao: "medio",
+        areaAdicional: "Marketing",
+        gatilhos: [
+          /veicula[çc][ãa]o|publica[çc][ãa]o|aprova[çc][ãa]o de pe[çc]as|aprova[çc][ãa]o formal|cronograma de campanha|campanha/i,
+        ],
+        padrao:
+          "Nenhuma peça pode ser veiculada sem aprovação escrita da área de Marketing.",
+        alternativa:
+          "Toda veiculação depende de aprovação formal prévia da Contratante, respondendo a Agência por custos decorrentes de publicação sem aceite registrado.",
       },
     ],
   },
@@ -199,9 +203,19 @@ export function classificarAlteracao(alteracao, carteira) {
   const texto = [alteracao.antes?.texto || "", alteracao.depois?.texto || ""]
     .join("\n")
     .trim();
-  const clausula = pb.clausulas.find((c) =>
-    c.gatilhos.some((rx) => rx.test(texto)),
-  );
+  const textoAlterado = Array.isArray(alteracao.redline)
+    ? alteracao.redline
+        .filter((t) => t.tipo === "removido" || t.tipo === "incluido")
+        .map((t) => t.texto)
+        .join(" ")
+        .trim()
+    : "";
+  const clausula =
+    (textoAlterado &&
+      pb.clausulas.find((c) =>
+        c.gatilhos.some((rx) => rx.test(textoAlterado)),
+      )) ||
+    pb.clausulas.find((c) => c.gatilhos.some((rx) => rx.test(texto)));
   if (clausula) {
     return {
       risco: alteracao.tipo === "remocao" ? "alto" : clausula.riscoPadrao,
@@ -244,6 +258,7 @@ export function classificarAlteracao(alteracao, carteira) {
 
 export function calcularTrilhasAprovacao(contrato, alteracoes = []) {
   const atual = contrato.versoes?.at(-1);
+  const politicaAtual = contrato.politicas?.at(-1);
   const pareceres = (contrato.pareceresArea || []).filter(
     (p) => !atual || p.versaoId === atual.id,
   );
@@ -256,8 +271,10 @@ export function calcularTrilhasAprovacao(contrato, alteracoes = []) {
       status: contrato.aprovacoes?.some(
         (a) =>
           atual &&
+          politicaAtual &&
           a.versaoId === atual.id &&
           a.hash === atual.hash &&
+          a.politicaId === politicaAtual.id &&
           !a.revogadaEm,
       )
         ? "aprovada"
@@ -323,12 +340,12 @@ export function extrairObrigacoes(texto = "") {
     {
       tipo: "rescisao",
       titulo: "Aviso prévio de rescisão",
-      rx: /(rescis[ãa]o|resili[çc][ãa]o|resilir|den[úu]ncia)[^.;\n]{0,90}?(\d+\s*(?:\([^)]+\)\s*)?dias)/i,
+      rx: /(rescis[ãa]o|rescind(?:ir|a|ido|ida)?|resili[çc][ãa]o|resilir|den[úu]ncia)[^.;\n]{0,100}?(\d+\s*(?:\([^)]+\)\s*)?dias)/i,
     },
     {
       tipo: "nao_renovacao",
       titulo: "Aviso prévio de não renovação",
-      rx: /(renova[çc][ãa]o|prorroga[çc][ãa]o)[^.;\n]{0,90}?(\d+\s*(?:\([^)]+\)\s*)?dias)/i,
+      rx: /(renova[çc][ãa]o|prorroga[çc][ãa]o)[^.;\n]{0,120}?(?:aviso pr[ée]vio|anteced[êe]ncia|notifica[çc][ãa]o)[^.;\n]{0,40}?(\d+\s*(?:\([^)]+\)\s*)?dias)|(aviso pr[ée]vio|anteced[êe]ncia)[^.;\n]{0,40}?(\d+\s*(?:\([^)]+\)\s*)?dias)[^.;\n]{0,60}?(?:renova[çc][ãa]o|prorroga[çc][ãa]o)/i,
     },
     {
       tipo: "vigencia",
@@ -355,7 +372,7 @@ export function extrairObrigacoes(texto = "") {
         encontradas.push({
           tipo: regra.tipo,
           titulo: regra.titulo,
-          valorDetectado: m[2].trim(),
+          valorDetectado: (m[2] || m[4] || "").trim(),
           trecho: linha.slice(0, 220),
         });
         break;
