@@ -1,3 +1,5 @@
+import { createTour } from "./tour.js";
+
 const $ = (id) => document.getElementById(id);
 const esc = (v) =>
   String(v ?? "").replace(
@@ -20,6 +22,110 @@ let user,
   selected,
   token = "",
   source;
+
+const tour = createTour({
+  storageKey: "govflex_tour_workspace_v1",
+  steps: [
+    {
+      id: "novo",
+      selector: "#newContract",
+      title: "Cadastrar contrato",
+      text: "Abra o formulário para registrar um novo contrato com objeto, contraparte, carteira e valor.",
+      placement: "right",
+    },
+    {
+      id: "buscar",
+      selector: "#search",
+      title: "Buscar na carteira",
+      text: "Digite parte do nome da contraparte ou do objeto para localizar rapidamente um contrato.",
+      placement: "right",
+    },
+    {
+      id: "filtrar",
+      selector: "#filter",
+      title: "Filtrar por etapa",
+      text: "Mostre apenas contratos aguardando revisão, aguardando aprovação ou alterados após aprovação.",
+      placement: "right",
+    },
+    {
+      id: "lista",
+      selector: "#contracts",
+      title: "Lista de contratos",
+      text: "Clique em um contrato da sua carteira para abrir documentos, versões, orientações e decisões.",
+      placement: "right",
+    },
+    {
+      id: "exemplos",
+      selector: "#loadExample",
+      title: "Carregar exemplos fictícios",
+      text: "Adicione contratos de demonstração das suas carteiras para testar o fluxo sem subir arquivos reais.",
+      placement: "right",
+    },
+    {
+      id: "atualizar",
+      selector: "#refresh",
+      title: "Atualizar carteira",
+      text: "Recarregue os contratos para ver novas minutas, revisões e aprovações registradas por outras pessoas.",
+      placement: "right",
+    },
+    {
+      id: "exportar",
+      selector: "[data-export]",
+      title: "Exportar revisão",
+      text: "Baixe o relatório em JSON com versões, decisões de revisão e histórico completo deste contrato.",
+      placement: "left",
+    },
+    {
+      id: "documentos",
+      selector: '[data-tour="documentos"]',
+      title: "Documentos e versões",
+      text: "Abra o documento original de cada versão, confira o código SHA-256 e anexe novas minutas em PDF, DOCX, TXT ou Markdown.",
+      placement: "bottom",
+    },
+    {
+      id: "comparar",
+      selector: 'form[data-action="comparar"]',
+      title: "Comparar e analisar",
+      text: "Escolha a versão de referência e a nova minuta para ver os trechos alterados e a análise de apoio.",
+      placement: "top",
+    },
+    {
+      id: "orientacao",
+      selector: '[data-tour="orientacao"]',
+      title: "Orientação interna",
+      text: "Consulte ou registre as regras vigentes deste contrato usadas como base na revisão.",
+      placement: "top",
+    },
+    {
+      id: "revisao",
+      selector: '[data-tour="revisao"]',
+      title: "Revisão das alterações",
+      text: "Confira cada trecho antes e depois, registre sua decisão e indique o responsável.",
+      placement: "top",
+    },
+    {
+      id: "aprovacao",
+      selector: '[data-tour="aprovacao"]',
+      title: "Aprovação da versão",
+      text: "Solicite aprovação, registre a decisão de quem tem alçada e marque o encaminhamento interno após aprovar.",
+      placement: "top",
+    },
+    {
+      id: "historico",
+      selector: '[data-tour="historico"]',
+      title: "Histórico do contrato",
+      text: "Acompanhe a trilha de ações registradas por versão, usuário e data.",
+      placement: "top",
+    },
+    {
+      id: "perfil",
+      selector: "#switchProfile",
+      title: "Trocar perfil",
+      text: "Alterne entre perfis da demonstração para testar papéis diferentes, como revisor, solicitante ou aprovador.",
+      placement: "bottom",
+    },
+  ],
+});
 const current = () => data.contratos.find((c) => c.id === selected);
 const roles = () => ["revisor", "aprovador"].includes(user.papel);
 function aprovacaoValida(c, v) {
@@ -166,16 +272,16 @@ function renderCase() {
   $("case").innerHTML = `
   <div class="row"><div><span class="badge">${esc(status(c))}</span><h1>${esc(c.contraparte)}</h1><p>${esc(c.objeto)}</p><p class="muted">${esc(c.carteira)} · ${money(c.valor)}</p></div><button data-export class="secondary">Exportar revisão</button></div>
   <div class="counts"><span>${c.versoes.length} versões</span><span>${comp?.alteracoes.filter((a) => a.decisao !== "conferida").length || 0} alterações por conferir</span><span>${pending.length} aprovações pendentes</span></div>
-  <section class="panel"><h2>Documentos e versões</h2>
+  <section class="panel" data-tour="documentos"><h2>Documentos e versões</h2>
   <p>Compare a minuta devolvida com a versão aprovada ou com a última minuta enviada. Confira a referência antes de analisar.</p>
   ${c.versoes.map((d) => `<div class="version"><div class="row"><div><b>Versão ${d.numero}: ${esc(d.nome)}</b><small> · ${fmt(d.data)}</small></div><button class="secondary" data-source="${d.id}">Abrir documento</button></div><p class="hash">SHA-256: ${d.hash}</p>${config.perfis.some((p) => p.id === d.autor && ["revisor", "aprovador"].includes(p.papel)) && !aprovacaoValida(c, d) ? '<p class="warning">Aguardando revisão de outra pessoa</p>' : ""}${d.extracao.avisos.map((a) => `<p class="warning">${esc(a)}</p>`).join("")}</div>`).join("") || '<p class="muted">Anexe a primeira minuta.</p>'}
   <details><summary>Anexar nova minuta</summary><form data-action="anexar"><label>Documento<input name="arquivo" type="file" accept=".pdf,.docx,.txt,.md" required></label><small>PDF com texto, DOCX, TXT ou Markdown. Até 2 MB, 80 páginas e 100 mil caracteres. PDFs escaneados exigem OCR externo. Você preserva o original de cada versão.</small><button>Anexar minuta</button></form></details>
   ${roles() && c.versoes.length > 1 ? `<form data-action="comparar" class="comparison-form"><div class="grid"><label>Referência<select name="referenciaId">${c.versoes.map((d) => option(d, ref?.id)).join("")}</select></label><label>Minuta para revisão<select name="candidataId">${c.versoes.map((d) => option(d, v.id)).join("")}</select></label></div><button>Comparar e analisar</button><small>A análise usa os trechos e a orientação interna deste contrato. Confira as conclusões antes de decidir.</small></form>` : ""}
   </section>
-  <section class="panel"><h2>Orientação interna</h2>${p ? `<h3>${esc(p.titulo)}</h3><p class="muted">${esc(p.inicio)} a ${esc(p.fim)} · ${esc(p.autor)}</p><blockquote>${esc(p.texto)}</blockquote>` : "<p>Cadastre a orientação que o revisor deve usar neste contrato.</p>"}
+  <section class="panel" data-tour="orientacao"><h2>Orientação interna</h2>${p ? `<h3>${esc(p.titulo)}</h3><p class="muted">${esc(p.inicio)} a ${esc(p.fim)} · ${esc(p.autor)}</p><blockquote>${esc(p.texto)}</blockquote>` : "<p>Cadastre a orientação que o revisor deve usar neste contrato.</p>"}
   ${roles() ? `<details><summary>${p ? "Registrar nova orientação" : "Cadastrar orientação"}</summary><p>Uma nova orientação exige outra comparação e aprovação. Você preserva as decisões anteriores no histórico.</p><form data-action="politica"><label>Título<input name="titulo" maxlength="160" required></label><label>Orientação e condições aplicáveis<textarea name="texto" maxlength="8000" required></textarea></label><div class="grid"><label>Válida desde<input type="date" name="inicio" required></label><label>Válida até<input type="date" name="fim" required></label></div><button>Salvar orientação</button></form></details>` : ""}</section>
-  ${comp ? `<section class="panel"><div class="row"><h2>Revisão das alterações</h2><span class="badge">${comp.execucao.modo === "simulado" ? "Análise simulada" : comp.execucao.modo === "bedrock" ? "IA no Bedrock" : "Comparação textual"}</span></div><p>Referência: versão ${c.versoes.find((x) => x.id === comp.referenciaId)?.numero}. Minuta: versão ${c.versoes.find((x) => x.id === comp.candidataId)?.numero}.</p>${stale ? '<p class="warning">O contrato ou a orientação mudou depois desta comparação. Rode outra análise para revisar a minuta atual.</p>' : ""}${comp.avisos.map((a) => `<p class="warning">${esc(a)}</p>`).join("")}${comp.execucao.mensagem ? `<p class="warning">${esc(comp.execucao.mensagem)}</p>` : ""}${comp.alteracoes.length ? comp.alteracoes.map((a) => renderChange(a, comp, stale)).join("") : "<p>Nenhuma diferença textual nesta comparação.</p>"}<details><summary>Contexto e execução</summary><p class="citation">Execução ${comp.execucao.id} · ${esc(comp.execucao.promptVersao)} · ${esc(comp.execucao.status)}<br>Hash do contexto: ${comp.execucao.contextoHash}</p><p>O agente recebeu trechos desta comparação e a orientação vigente. Ele não tem ferramenta para aprovar ou alterar arquivos.</p>${comp.execucao.fontes.map((f) => `<details><summary>${esc(f.id)} · ${esc(f.local)}</summary><blockquote>${esc(f.texto)}</blockquote></details>`).join("")}</details></section>` : ""}
-  <section class="panel"><h2>Aprovação da versão</h2><p class="${c.elegibilidade.pode ? "success" : "warning"}">${esc(c.elegibilidade.motivo)}</p><p class="muted">A aprovação vale para o arquivo e a orientação registrados. A IA não concede aprovação.</p>
+  ${comp ? `<section class="panel" data-tour="revisao"><div class="row"><h2>Revisão das alterações</h2><span class="badge">${comp.execucao.modo === "simulado" ? "Análise simulada" : comp.execucao.modo === "bedrock" ? "IA no Bedrock" : "Comparação textual"}</span></div><p>Referência: versão ${c.versoes.find((x) => x.id === comp.referenciaId)?.numero}. Minuta: versão ${c.versoes.find((x) => x.id === comp.candidataId)?.numero}.</p>${stale ? '<p class="warning">O contrato ou a orientação mudou depois desta comparação. Rode outra análise para revisar a minuta atual.</p>' : ""}${comp.avisos.map((a) => `<p class="warning">${esc(a)}</p>`).join("")}${comp.execucao.mensagem ? `<p class="warning">${esc(comp.execucao.mensagem)}</p>` : ""}${comp.alteracoes.length ? comp.alteracoes.map((a) => renderChange(a, comp, stale)).join("") : "<p>Nenhuma diferença textual nesta comparação.</p>"}<details><summary>Contexto e execução</summary><p class="citation">Execução ${comp.execucao.id} · ${esc(comp.execucao.promptVersao)} · ${esc(comp.execucao.status)}<br>Hash do contexto: ${comp.execucao.contextoHash}</p><p>O agente recebeu trechos desta comparação e a orientação vigente. Ele não tem ferramenta para aprovar ou alterar arquivos.</p>${comp.execucao.fontes.map((f) => `<details><summary>${esc(f.id)} · ${esc(f.local)}</summary><blockquote>${esc(f.texto)}</blockquote></details>`).join("")}</details></section>` : ""}
+  <section class="panel" data-tour="aprovacao"><h2>Aprovação da versão</h2><p class="${c.elegibilidade.pode ? "success" : "warning"}">${esc(c.elegibilidade.motivo)}</p><p class="muted">A aprovação vale para o arquivo e a orientação registrados. A IA não concede aprovação.</p>
   ${roles() && v && v.autor !== user.id ? `<button data-request="${v.id}">Solicitar aprovação da versão ${v.numero}</button>` : ""}
   ${pending.map((s) => `<div class="version"><p>Versão ${c.versoes.find((v) => v.id === s.versaoId)?.numero} · Solicitante: ${esc(s.solicitanteId)} · ${fmt(s.data)}</p>${user.papel === "aprovador" ? `<form data-action="aprovar"><input type="hidden" name="solicitacaoId" value="${s.id}"><label>Decisão<select name="decisao"><option value="aprovar">Aprovar esta versão</option><option value="recusar">Solicitar ajuste</option></select></label><label>Justificativa<textarea name="justificativa" maxlength="2000" required></textarea></label><button>Registrar decisão</button></form>` : "<p>Aguarde a decisão de um aprovador com alçada.</p>"}</div>`).join("")}
   ${c.aprovacoes.map((a) => `<div class="version"><p>Versão ${c.versoes.find((v) => v.id === a.versaoId)?.numero} · ${esc(a.aprovador)} · ${fmt(a.data)}${a.simulado ? " · Aprovação simulada" : ""}${a.revogadaEm ? " · Revogada" : ""}</p><p>${esc(a.justificativa)}</p>${!a.revogadaEm && user.papel === "aprovador" ? `<form data-action="revogar"><input type="hidden" name="aprovacaoId" value="${a.id}"><label>Motivo da revogação<input name="justificativa" maxlength="2000" required></label><button class="secondary">Revogar aprovação</button></form>` : ""}</div>`).join("")}
@@ -185,13 +291,14 @@ function renderCase() {
     const respostaNome = config.perfis.find((p) => p.id === d.devolucao.respondidoPor)?.nome || d.devolucao.respondidoPor;
     return `<div class="version"><h3>Versão ${d.numero} · ${d.devolucao.aberta ? "Aguardando resposta" : "Devolução encerrada"}</h3>${eventos.map((e) => `<p><b>${esc(e.nome)}:</b> ${esc(e.comentario || "Solicitou ajuste.")}</p>`).join("")}${d.devolucao.resposta ? `<p><b>Resposta de ${esc(respostaNome)}:</b> ${esc(d.devolucao.resposta)}</p>` : ""}${d.devolucao.aberta && d.autor === user.id ? `<form data-action="responder"><input type="hidden" name="versaoId" value="${d.id}"><label>Sua resposta<textarea name="resposta" maxlength="2000" required></textarea></label><button>Responder à devolução</button></form>` : ""}</div>`;
   }).join("")}</section>` : ""}
-  <section class="panel"><h2>Histórico do contrato</h2>${data.eventos
+  <section class="panel" data-tour="historico"><h2>Histórico do contrato</h2>${data.eventos
     .filter((e) => e.contratoId === c.id)
     .map(
       (e) =>
         `<div class="log"><b>${esc(eventName(e.tipo))}</b> · ${fmt(e.data)}<br>${esc(e.nome)}${e.decisao ? ` · ${esc(e.decisao)}` : ""}${e.comentario ? `<p>${esc(e.comentario)}</p>` : ""}${e.justificativa ? `<p>${esc(e.justificativa)}</p>` : ""}</div>`,
     )
     .join("")}</section>`;
+  tour.refresh();
 }
 function eventName(t) {
   return (
@@ -352,9 +459,11 @@ async function enter() {
   $("login").hidden = true;
   $("workspace").hidden = false;
   $("identity").innerHTML =
-    `<span>${esc(user.nome)} · ${esc(user.papel)}</span>${config.demo ? '<button id="switchProfile" class="secondary">Trocar perfil</button>' : ""}`;
+    `<span>${esc(user.nome)} · ${esc(user.papel)}</span><button id="startTour" type="button" class="secondary">Guia da página</button>${config.demo ? '<button id="switchProfile" type="button" class="secondary">Trocar perfil</button>' : ""}`;
+  $("startTour").onclick = () => tour.start(true);
   if (config.demo)
     $("switchProfile").onclick = () => {
+      tour.stop(false);
       selected = null;
       source = null;
       data = { contratos: [], eventos: [], revisao: 0 };
@@ -370,6 +479,7 @@ async function enter() {
   $("loadExample").hidden = !config.demo;
   $("legacy").hidden = !config.demo;
   await refresh();
+  tour.start(false);
 }
 $("sessionForm").onsubmit = (e) => {
   e.preventDefault();

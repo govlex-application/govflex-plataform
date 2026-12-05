@@ -1,0 +1,196 @@
+/* R² Solutions Group – Tech & Consulting */
+/* Balão de dicas guiadas para primeiro contato nas telas do GovFlex. */
+.tour-target {
+  outline: 3px solid #285981 !important;
+  outline-offset: 4px;
+  box-shadow: 0 0 0 6px rgba(40, 89, 129, 0.18) !important;
+  position: relative;
+  z-index: 20;
+}
+
+.tour-bubble {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 40;
+  width: min(336px, calc(100vw - 24px));
+  padding: 16px 18px 14px;
+  border-radius: 18px;
+  color: #0F172A;
+  font: 400 14px/1.5 "Public Sans", system-ui, sans-serif;
+  background: rgba(244, 249, 254, 0.96);
+  border: 1px solid rgba(40, 89, 129, 0.34);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 18px 40px rgba(15, 37, 61, 0.22);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  backdrop-filter: blur(22px) saturate(150%);
+  transition: top 0.22s ease, left 0.22s ease, opacity 0.16s ease;
+}
+
+.tour-bubble[hidden] {
+  display: none !important;
+}
+
+.tour-arrow {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  background: rgba(244, 249, 254, 0.96);
+  border: 1px solid rgba(40, 89, 129, 0.34);
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+.tour-bubble[data-side="right"] .tour-arrow {
+  left: -7px;
+  top: var(--arrow-pos, 24px);
+  border-right: 0;
+  border-top: 0;
+}
+
+.tour-bubble[data-side="left"] .tour-arrow {
+  right: -7px;
+  top: var(--arrow-pos, 24px);
+  border-left: 0;
+  border-bottom: 0;
+}
+
+.tour-bubble[data-side="bottom"] .tour-arrow {
+  top: -7px;
+  left: var(--arrow-pos, 24px);
+  border-right: 0;
+  border-bottom: 0;
+}
+
+.tour-bubble[data-side="top"] .tour-arrow {
+  bottom: -7px;
+  left: var(--arrow-pos, 24px);
+  border-left: 0;
+  border-top: 0;
+}
+
+.tour-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.tour-step {
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #285981;
+}
+
+.tour-bubble button.tour-close {
+  background: transparent;
+  color: #334155;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  box-shadow: none;
+  padding: 0;
+  margin: 0;
+  min-height: 28px;
+  min-width: 28px;
+  font-size: 1.15rem;
+  line-height: 1;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tour-bubble button.tour-close:hover {
+  background: rgba(15, 37, 61, 0.08);
+  color: #0F253D;
+}
+
+.tour-title {
+  margin: 0 0 6px;
+  font-family: "Bricolage Grotesque", "Public Sans", system-ui, sans-serif;
+  font-size: 1.02rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #0F253D;
+}
+
+.tour-body {
+  margin: 0 0 14px;
+  font-size: 0.88rem;
+  line-height: 1.48;
+  color: #334155;
+}
+
+.tour-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(15, 37, 61, 0.1);
+}
+
+.tour-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tour-bubble button.tour-skip {
+  background: transparent;
+  color: #334155;
+  border: 0;
+  box-shadow: none;
+  padding: 4px 2px;
+  margin: 0;
+  min-height: 32px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.tour-bubble button.tour-skip:hover {
+  background: transparent;
+  color: #0F253D;
+}
+
+.tour-bubble button.tour-prev,
+.tour-bubble button.tour-next {
+  margin: 0;
+  min-height: 34px;
+  padding: 6px 13px;
+  border-radius: 10px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tour-bubble button.tour-prev {
+  background: rgba(255, 255, 255, 0.72);
+  color: #0F253D;
+  border: 1px solid rgba(15, 37, 61, 0.18);
+  box-shadow: none;
+}
+
+.tour-bubble button.tour-prev:hover {
+  background: #fff;
+}
+
+.tour-bubble button.tour-next {
+  background: #0F253D;
+  color: #fff;
+  border: 1px solid transparent;
+  box-shadow: 0 6px 14px rgba(15, 37, 61, 0.22);
+}
+
+.tour-bubble button.tour-next:hover {
+  background: #163655;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tour-bubble {
+    transition: none;
+  }
+}
