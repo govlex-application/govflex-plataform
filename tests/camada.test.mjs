@@ -181,6 +181,7 @@ test('citação entre aspas não conta como afirmação da IA', async () => {
   const rodar = (resposta) => conferirComExplicacao({ fontes, usuarioId: 'joao.prado', contratoId: ID, agora: AGORA, pergunta: 'Posso enviar?', chamarModelo: iaSimulada({ explicacao: ['Há pendência [D1].'], resposta, documentos_citados: ['D1'] }) });
   assert.equal((await rodar('Seu perfil consulta, mas não pode enviar para assinatura.')).descarte, null);
   assert.ok((await rodar('Não há problema, você pode enviar.')).descarte);
+  assert.ok((await rodar('Não há pendências. Pode enviar para assinatura.')).descarte);
 });
 
 // ---- rotas
@@ -253,7 +254,7 @@ test('perfil sem acesso não recebe dado do contrato em nenhuma rota', async () 
 
   // quem tem acesso vê os atos de todos e abre só documento da conferência
   const registroAna = await chamar('GET', '/api/registro', null, { usuarioId: 'ana.souza' });
-  assert.ok(registroAna.atos.some((a) => a.texto === 'Cenário da demonstração alterado: Teste 2.'));
+  assert.ok(registroAna.atos.some((a) => a.texto === 'Ana Souza (Jurídico) alterou o cenário da demonstração: Teste 2.'));
   assert.ok(registroAna.atos.some((a) => a.texto.startsWith('Ana Souza (Jurídico) conferiu o contrato CTR-2026-0147, versão v4. Resultado: Não enviar: há pendência.')));
   const doc = await chamar('GET', '/api/documento', null, { usuarioId: 'ana.souza', id: 'D2' });
   assert.match(doc.conteudo, /Versão 4/);
