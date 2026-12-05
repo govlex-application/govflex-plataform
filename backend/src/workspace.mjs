@@ -7,6 +7,13 @@ import { extrair, comparar } from "./documentos.mjs";
 import { hash } from "./repositorio.mjs";
 import { analisar } from "./revisao-ia.mjs";
 import { consultarCerebroWorkspace } from "./cerebro.mjs";
+import {
+  obterPlaybook,
+  classificarAlteracao,
+  calcularTrilhasAprovacao,
+  extrairObrigacoes,
+  gerarMinutaModelo,
+} from "./playbooks.mjs";
 const now = () => new Date().toISOString();
 const id = () => randomUUID();
 const MARCA_NAO_APROVADA = "VERSÃO NÃO APROVADA – não use para assinatura";
@@ -230,12 +237,81 @@ export function elegibilidade(c) {
       "O Jurídico aprovou esta versão. Confira as condições de envio antes de encaminhar.",
   };
 }
+function calcularAlertasSla(c, compAtual, trilhas) {
+  const alertas = [];
+  const p = policy(c);
+  const hoje = now().slice(0, 10);
+  if (p) {
+    const dias = Math.ceil(
+      (Date.parse(p.fim) - Date.parse(hoje)) / (24 * 3600 * 1000),
+    );
+    if (dias < 0)
+      alertas.push({
+        nivel: "alto",
+        mensagem: `Orientação "${p.titulo}" vencida em ${p.fim}.`,
+      });
+    else if (dias <= 30)
+      alertas.push({
+        nivel: "medio",
+        mensagem: `Orientação "${p.titulo}" vence em ${dias} dia(s) (${p.fim}).`,
+      });
+  }
+  const atual = c.versoes.at(-1);
+  if (atual?.devolucao?.aberta) {
+    alertas.push({
+      nivel: "medio",
+      mensagem: `Versão ${atual.numero} devolvida para ${nomeAutor(atual)} aguardando resposta.`,
+    });
+  }
+  const altosPendentes = (compAtual?.alteracoes || []).filter(
+    (a) => a.enquadramento?.risco === "alto" && a.decisao !== "conferida",
+  );
+  if (altosPendentes.length) {
+    alertas.push({
+      nivel: "alto",
+      mensagem: `${altosPendentes.length} alteração(ões) de risco alto aguardando conferência (${altosPendentes.map((a) => a.id).join(", ")}).`,
+    });
+  }
+  const areasPendentes = trilhas.filter(
+    (t) => t.area !== "Jurídico" && t.obrigatoria && t.status === "pendente",
+  );
+  if (areasPendentes.length) {
+    alertas.push({
+      nivel: "medio",
+      mensagem: `Ciência recomendada pendente: ${areasPendentes.map((t) => t.area).join(", ")}.`,
+    });
+  }
+  return alertas;
+}
 function summary(c) {
+  const atual = c.versoes.at(-1);
+  const compAtual = c.comparacoes
+    .filter((x) => atual && x.candidataId === atual.id)
+    .at(-1);
+  const pb = obterPlaybook(c.carteira);
+  const trilhasAprovacao = calcularTrilhasAprovacao(
+    c,
+    compAtual?.alteracoes || [],
+  );
   return {
     ...c,
+    pareceresArea: c.pareceresArea || [],
     versoes: c.versoes.map(({ base64, texto, segmentos, ...v }) => v),
     comparacoes: c.comparacoes,
     elegibilidade: elegibilidade(c),
+    playbook: {
+      id: pb.id,
+      carteira: pb.carteira,
+      titulo: pb.titulo,
+      inicio: pb.inicio,
+      fim: pb.fim,
+      resumo: pb.resumo,
+      clausulas: pb.clausulas.map(({ gatilhos, ...cl }) => cl),
+    },
+    trilhasAprovacao,
+    obrigacoes: extrairObrigacoes(atual?.texto || ""),
+    alertasSla: calcularAlertasSla(c, compAtual, trilhasAprovacao),
+    indiceTexto: atual?.texto ? atual.texto.slice(0, 6000) : "",
   };
 }
 export function visao(state, user) {
@@ -462,6 +538,11 @@ export async function operar({ repo, user, acao, body, chamarModelo }) {
       politica && politica.inicio <= day && politica.fim >= day
         ? politica
         : null;
+    const pb = obterPlaybook(c.carteira);
+    const alteracoes = comparar(a, b).map((alt) => ({
+      ...alt,
+      enquadramento: classificarAlteracao(alt, c.carteira),
+    }));
     const comparison = {
       id: id(),
       referenciaId: a.id,
@@ -471,12 +552,13 @@ export async function operar({ repo, user, acao, body, chamarModelo }) {
       politicaId: aplicavel?.id || null,
       data: now(),
       autor: user.id,
-      alteracoes: comparar(a, b),
+      alteracoes,
     };
     comparison.execucao = await analisar({
       contrato: c,
       comparacao: comparison,
       politica: aplicavel,
+      playbook: pb,
       chamarModelo,
     });
     comparison.avisos = [
@@ -731,6 +813,98 @@ export async function operar({ repo, user, acao, body, chamarModelo }) {
     });
     registrar(state, user, c, "encaminhamento_registrado", {
       versaoId: body.versaoId,
+    });
+  } else if (acao === "aplicar_playbook") {
+    revisor(user);
+    const pb = obterPlaybook(c.carteira);
+    const p = {
+      id: id(),
+      playbookId: pb.id,
+      titulo: pb.titulo,
+      texto: pb.resumo,
+      inicio: pb.inicio,
+      fim: pb.fim,
+      autor: user.id,
+      data: now(),
+    };
+    p.hash = hash(p.texto);
+    c.politicas.push(p);
+    c.solicitacoes.forEach((s) => {
+      if (s.status === "pendente") s.status = "superada";
+    });
+    registrar(state, user, c, "politica_registrada", {
+      politicaId: p.id,
+      playbookId: pb.id,
+    });
+  } else if (acao === "gerar_minuta") {
+    if (c.versoes.length >= 20)
+      throw erro(400, "Limite do piloto: 20 versões por contrato.");
+    const anterior = c.versoes.at(-1);
+    let fechouDevolucao = false;
+    if (anterior?.devolucao?.aberta) {
+      anterior.devolucao.aberta = false;
+      anterior.devolucao.fechadaEm = now();
+      anterior.devolucao.fechadaPor = user.id;
+      fechouDevolucao = true;
+    }
+    const modelo = gerarMinutaModelo(c);
+    const doc = await extrair({
+      nome: modelo.nome,
+      base64: Buffer.from(modelo.conteudo, "utf8").toString("base64"),
+    });
+    if (c.versoes.some((v) => v.hash === doc.hash))
+      throw erro(409, "Esta minuta padrão já foi anexada ao contrato.");
+    c.versoes.push({
+      ...doc,
+      id: id(),
+      numero: c.versoes.length + 1,
+      tipo: "minuta",
+      origemModelo: modelo.playbookId,
+      autor: user.id,
+      autorNome: user.nome,
+      data: now(),
+      anteriorId: anterior?.id || null,
+    });
+    c.solicitacoes.forEach((s) => {
+      if (s.status === "pendente") s.status = "superada";
+    });
+    registrar(state, user, c, "minuta_gerada", {
+      versaoId: c.versoes.at(-1).id,
+      playbookId: modelo.playbookId,
+      hash: doc.hash,
+      fechouDevolucao,
+    });
+  } else if (acao === "parecer_area") {
+    const v = c.versoes.at(-1);
+    if (!v) throw erro(409, "Anexe uma minuta antes de registrar ciência de área.");
+    const area = texto(body.area, 120);
+    const decisao = ["ciente", "ressalva"].includes(body.decisao)
+      ? body.decisao
+      : (() => {
+          throw erro(400, "Informe ciente ou ressalva.");
+        })();
+    const observacao = texto(body.observacao, 1000);
+    c.pareceresArea ||= [];
+    c.pareceresArea = c.pareceresArea.filter(
+      (x) => !(x.versaoId === v.id && x.area === area),
+    );
+    c.pareceresArea.push({
+      id: id(),
+      versaoId: v.id,
+      hash: v.hash,
+      area,
+      decisao,
+      observacao,
+      usuarioId: user.id,
+      nome: user.nome,
+      data: now(),
+      simulado: user.simulado,
+    });
+    registrar(state, user, c, "parecer_area_registrado", {
+      versaoId: v.id,
+      area,
+      decisao,
+      comentario: observacao,
     });
   } else throw erro(404, "Operação não encontrada.");
   // Bounded pilot aggregate. No silent truncation of audit events or previous versions.

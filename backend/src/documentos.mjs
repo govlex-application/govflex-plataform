@@ -18,7 +18,8 @@ export async function extrairLocal({ nome, base64 }) {
   const ext = nome.toLowerCase().split(".").pop();
   let text = "",
     segmentos = [],
-    parser;
+    parser,
+    docxDetalhes = null;
   try {
     if (ext === "pdf") {
       if (!bytes.subarray(0, 5).equals(Buffer.from("%PDF-")))
@@ -64,6 +65,19 @@ export async function extrairLocal({ nome, base64 }) {
           10 * 1024 * 1024
       )
         throw erro(400, "DOCX inválido ou descompactação excede o limite.");
+      const docXml = await zip.file("word/document.xml").async("string");
+      const commentsFile = zip.file("word/comments.xml");
+      const commentsXml = commentsFile ? await commentsFile.async("string") : "";
+      const insercoesControladas = (docXml.match(/<w:ins(?:\s|>)/g) || []).length;
+      const exclusoesControladas = (docXml.match(/<w:del(?:\s|>)/g) || []).length;
+      const tabelas = (docXml.match(/<w:tbl(?:\s|>)/g) || []).length;
+      const comentarios = (commentsXml.match(/<w:comment(?:\s|>)/g) || []).length;
+      docxDetalhes = {
+        insercoesControladas,
+        exclusoesControladas,
+        tabelas,
+        comentarios,
+      };
       const { default: mammoth } = await import("mammoth");
       const r = await mammoth.extractRawText({ buffer: bytes });
       text = r.value;
@@ -99,6 +113,7 @@ export async function extrairLocal({ nome, base64 }) {
     extracao: {
       parser,
       status: incompleta ? "incompleta" : "concluida",
+      ...(docxDetalhes ? { docxDetalhes } : {}),
       avisos: [
         ...(incompleta
           ? [
@@ -108,6 +123,26 @@ export async function extrairLocal({ nome, base64 }) {
         ...(ext === "docx"
           ? [
               "Comentários, tabelas e alterações controladas exigem conferência no original.",
+              ...(docxDetalhes &&
+              (docxDetalhes.insercoesControladas ||
+                docxDetalhes.exclusoesControladas ||
+                docxDetalhes.tabelas ||
+                docxDetalhes.comentarios)
+                ? [
+                    `Detectados no DOCX: ${[
+                      docxDetalhes.insercoesControladas &&
+                        `${docxDetalhes.insercoesControladas} inserção(ões) controlada(s)`,
+                      docxDetalhes.exclusoesControladas &&
+                        `${docxDetalhes.exclusoesControladas} exclusão(ões) controlada(s)`,
+                      docxDetalhes.comentarios &&
+                        `${docxDetalhes.comentarios} comentário(s)`,
+                      docxDetalhes.tabelas &&
+                        `${docxDetalhes.tabelas} tabela(s)`,
+                    ]
+                      .filter(Boolean)
+                      .join(", ")}.`,
+                  ]
+                : []),
             ]
           : []),
       ],
@@ -139,6 +174,54 @@ function blocos(v) {
       corpo: norm(s.split("\n").slice(1).join("\n")),
     };
   });
+}
+export function diffPalavras(antesTexto = "", depoisTexto = "") {
+  const a = String(antesTexto).match(/\S+|\s+/g) || [];
+  const b = String(depoisTexto).match(/\S+|\s+/g) || [];
+  if (!a.length && !b.length) return [];
+  if (a.length > 260 || b.length > 260) {
+    return [
+      ...(antesTexto ? [{ tipo: "removido", texto: antesTexto }] : []),
+      ...(depoisTexto ? [{ tipo: "incluido", texto: depoisTexto }] : []),
+    ];
+  }
+  const n = a.length,
+    m = b.length;
+  const dp = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      dp[i][j] =
+        a[i] === b[j]
+          ? dp[i + 1][j + 1] + 1
+          : dp[i + 1][j] >= dp[i][j + 1]
+            ? dp[i + 1][j]
+            : dp[i][j + 1];
+    }
+  }
+  const tokens = [];
+  let i = 0,
+    j = 0;
+  const push = (tipo, texto) => {
+    const prev = tokens.at(-1);
+    if (prev && prev.tipo === tipo) prev.texto += texto;
+    else tokens.push({ tipo, texto });
+  };
+  while (i < n && j < m) {
+    if (a[i] === b[j]) {
+      push("igual", a[i]);
+      i++;
+      j++;
+    } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+      push("removido", a[i]);
+      i++;
+    } else {
+      push("incluido", b[j]);
+      j++;
+    }
+  }
+  while (i < n) push("removido", a[i++]);
+  while (j < m) push("incluido", b[j++]);
+  return tokens;
 }
 export function comparar(antes, depois) {
   const a = blocos(antes),
@@ -199,6 +282,9 @@ export function comparar(antes, depois) {
   return changes.map((c, i) => ({
     id: `D${i + 1}`,
     ...c,
+    ...(c.antes?.texto && c.depois?.texto
+      ? { redline: diffPalavras(c.antes.texto, c.depois.texto) }
+      : {}),
     decisao: null,
     comentario: "",
     responsavel: null,

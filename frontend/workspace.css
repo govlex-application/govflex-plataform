@@ -154,6 +154,25 @@ footer { padding:20px 32px 28px; color:#1E293B; font-size:.82rem; text-align:rig
 .control-alerta { background:#fff8e9; border-color:#e6c678; color:#7c5607; }
 .control-falhou { background:#fce8e6; border-color:#e3a7a1; color:#912b20; }
 
+/* Recursos CLM: redline palavra a palavra, risco de playbook, trilhas e obrigações */
+.wallet-metrics { font-size:.82rem; color:var(--suave); border-top:1px solid var(--linha); padding-top:10px; line-height:1.5; }
+.search-hit { color:var(--acento) !important; font-style:italic; }
+.risk-tag { display:inline-block; border-radius:999px; padding:2px 10px; font-size:.76rem; font-weight:700; margin-left:8px; border:1px solid transparent; }
+.risk-alto { background:#fce8e6; border-color:#e3a7a1; color:#912b20; }
+.risk-medio { background:#fff8e9; border-color:#e6c678; color:#7c5607; }
+.risk-baixo { background:#eef9f4; border-color:#9ed4be; color:#1d634f; }
+.redline { margin:0 0 12px; padding:10px 12px; border-left:3px solid var(--acento); font-size:.9rem; white-space:pre-wrap; overflow-wrap:anywhere; background:rgba(255,255,255,.35); }
+.redline del { background:rgba(254,205,211,.85); color:#881337; text-decoration:line-through; padding:0 2px; }
+.redline ins { background:rgba(187,247,208,.85); color:#14532D; text-decoration:none; font-weight:600; padding:0 2px; }
+.playbook-note { border-left:3px solid var(--acento); padding:4px 0 4px 12px; margin:12px 0; font-size:.9rem; }
+.playbook-note p { margin:4px 0 8px; }
+.obligations-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:12px 20px; }
+.obligation-item { border-top:1px solid var(--linha); padding-top:10px; }
+.obligation-item b { display:block; color:var(--marinho); }
+.obligation-value { font-weight:700; color:var(--acento); font-size:.95rem; margin:2px 0 6px; }
+.trilha-item { border-top:1px solid var(--linha); padding:10px 0; }
+.trilha-item p { margin:4px 0 8px; }
+
 @media (max-width:850px) {
   .workspace { grid-template-columns:1fr; padding:12px 16px 24px; }
   #contracts { grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); }

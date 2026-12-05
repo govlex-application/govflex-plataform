@@ -1192,3 +1192,128 @@ test("responder não revela contrato fora da carteira", async () => {
   assert.equal(foraDaCarteira.status, 404);
   assert.equal(foraDaCarteira.message, inexistente.message);
 });
+
+test("playbook por carteira, geração de minuta, obrigações, redline e ciência de área", async () => {
+  let c = await create();
+  await assert.rejects(
+    op("aplicar_playbook", { contratoId: c.id }, joao),
+    { status: 403 },
+  );
+  c = await op("aplicar_playbook", { contratoId: c.id });
+  assert.equal(c.politicas.at(-1).playbookId, "PB-TI-2026");
+
+  c = await op("gerar_minuta", { contratoId: c.id }, joao);
+  assert.equal(c.versoes.length, 1);
+  assert.equal(c.versoes[0].origemModelo, "PB-TI-2026");
+  assert.ok(c.obrigacoes.some((o) => o.tipo === "pagamento"));
+  assert.ok(c.obrigacoes.some((o) => o.tipo === "incidentes"));
+  assert.ok(c.indiceTexto.includes("LGPD"));
+
+  await assert.rejects(
+    op("gerar_minuta", { contratoId: c.id }, joao),
+    { status: 409 },
+  );
+
+  const textoAlterado = c.indiceTexto
+    .replace("24 (vinte e quatro) horas", "72 (setenta e duas) horas")
+    .replace("12 (doze) meses", "3 (três) meses");
+  c = await op("anexar", { contratoId: c.id, ...base(textoAlterado) }, joao);
+  c = await op("comparar", {
+    contratoId: c.id,
+    referenciaId: c.versoes[0].id,
+    candidataId: c.versoes[1].id,
+  });
+  const alt = c.comparacoes
+    .at(-1)
+    .alteracoes.find((a) => a.enquadramento?.clausulaId === "PB-TI-LGPD");
+  assert.ok(alt);
+  assert.ok(alt.redline.some((t) => t.tipo === "removido"));
+  assert.ok(alt.redline.some((t) => t.tipo === "incluido"));
+  assert.equal(alt.enquadramento.risco, "alto");
+  assert.ok(alt.enquadramento.alternativa);
+  assert.ok(
+    c.trilhasAprovacao.some(
+      (t) => t.area === "Segurança da Informação / DPO" && t.status === "pendente",
+    ),
+  );
+
+  c = await op("parecer_area", {
+    contratoId: c.id,
+    area: "Segurança da Informação / DPO",
+    decisao: "ciente",
+    observacao: "Ciente; exigir retorno para prazo de 24 horas.",
+  });
+  assert.ok(
+    c.trilhasAprovacao.some(
+      (t) => t.area === "Segurança da Informação / DPO" && t.status === "ciente",
+    ),
+  );
+});
+
+test("DOCX detecta alterações controladas, tabelas e comentários", async () => {
+  const zip = new JSZip();
+  zip.file(
+    "word/document.xml",
+    `<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Cláusula 1. O fornecedor prestará os serviços conforme contrato.</w:t></w:r><w:ins w:id="1"><w:r><w:t> Prazo de 30 dias.</w:t></w:r></w:ins><w:del w:id="2"><w:r><w:delText> Prazo de 60 dias.</w:delText></w:r></w:del></w:p><w:tbl><w:tr><w:tc><w:p><w:r><w:t>Item</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>`,
+  );
+  zip.file(
+    "word/comments.xml",
+    `<?xml version="1.0" encoding="UTF-8"?><w:comments xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:comment w:id="0"><w:p><w:r><w:t>Conferir prazo.</w:t></w:r></w:p></w:comment></w:comments>`,
+  );
+  const buf = await zip.generateAsync({ type: "nodebuffer" });
+  const r = await extrair({
+    nome: "minuta-revisada.docx",
+    base64: buf.toString("base64"),
+  });
+  assert.equal(r.extracao.docxDetalhes.insercoesControladas, 1);
+  assert.equal(r.extracao.docxDetalhes.exclusoesControladas, 1);
+  assert.equal(r.extracao.docxDetalhes.tabelas, 1);
+  assert.equal(r.extracao.docxDetalhes.comentarios, 1);
+  assert.ok(r.extracao.avisos.some((a) => a.includes("Detectados no DOCX")));
+});
+
+test("analisar processa mais de 25 alterações em lotes consolidados", async () => {
+  const alteracoes = Array.from({ length: 30 }, (_, i) => ({
+    id: `D${i + 1}`,
+    tipo: "alteracao",
+    antes: { texto: `Cláusula ${i + 1}: prazo de 30 dias.`, local: `Bloco ${i + 1}` },
+    depois: { texto: `Cláusula ${i + 1}: prazo de 60 dias.`, local: `Bloco ${i + 1}` },
+  }));
+  let chamadas = 0;
+  const r = await analisar({
+    contrato: { id: "c-lotes" },
+    comparacao: { id: "comp-lotes", alteracoes },
+    politica: null,
+    chamarModelo: async (input) => {
+      chamadas += 1;
+      const ctx = JSON.parse(input.messages[0].content[0].text);
+      const ids = [...new Set(ctx.fontes.map((f) => f.alteracaoId).filter(Boolean))];
+      return {
+        usage: { inputTokens: 100, outputTokens: 50, totalTokens: 150 },
+        output: {
+          message: {
+            content: [
+              {
+                text: JSON.stringify({
+                  achados: ids.map((id) => {
+                    const fonte = ctx.fontes.find((f) => f.id === `${id}-depois`);
+                    return {
+                      alteracaoId: id,
+                      explicacao: "Prazo alterado para 60 dias.",
+                      proposta: "Conferir prazo com a área financeira.",
+                      citacoes: [{ fonteId: fonte.id, trecho: fonte.texto }],
+                    };
+                  }),
+                }),
+              },
+            ],
+          },
+        },
+      };
+    },
+  });
+  assert.equal(chamadas, 2);
+  assert.equal(r.lotes, 2);
+  assert.equal(r.status, "aguardando_conferencia");
+  assert.equal(r.achados.length, 30);
+});

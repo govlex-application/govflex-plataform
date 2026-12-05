@@ -55,6 +55,7 @@ export async function analisar({
   contrato,
   comparacao,
   politica,
+  playbook,
   chamarModelo,
 }) {
   const changes = comparacao.alteracoes;
@@ -75,6 +76,20 @@ export async function analisar({
       local: "Orientação interna",
       versao: politica.id,
     });
+  if (playbook?.clausulas?.length) {
+    const usadas = new Set(
+      changes.map((c) => c.enquadramento?.clausulaId).filter(Boolean),
+    );
+    for (const cl of playbook.clausulas) {
+      if (usadas.has(cl.id)) {
+        fontes.push({
+          id: `playbook-${cl.id}`,
+          texto: `${cl.tema}: ${cl.padrao} Redação alternativa: ${cl.alternativa}`,
+          local: `Playbook ${playbook.id}`,
+        });
+      }
+    }
+  }
   const context = {
     contratoId: contrato.id,
     comparacaoId: comparacao.id,
@@ -91,15 +106,14 @@ export async function analisar({
     status: "pendente",
     modo: "bedrock",
   };
-  const size = JSON.stringify(context).length;
   if (!changes.length)
     return { ...exec, status: "sem_alteracoes", achados: [], modo: "regras" };
-  if (changes.length > 25 || size > 45000)
+  if (changes.length > 100)
     return {
       ...exec,
       status: "revisao_manual",
       mensagem:
-        "Compare um conjunto menor de alterações. Esta análise excede o limite de contexto.",
+        "Compare um conjunto menor de alterações. Esta análise excede o limite de 100 alterações.",
       achados: [],
     };
   if (
@@ -111,17 +125,30 @@ export async function analisar({
       ...exec,
       modo: "simulado",
       status: "aguardando_conferencia",
-      achados: changes.map((c) => ({
-        alteracaoId: c.id,
-        explicacao: `Você precisa revisar esta ${c.tipo === "remocao" ? "remoção" : "alteração"} no original.`,
-        proposta: "Registre sua decisão antes de solicitar aprovação.",
-        citacoes: [
-          {
-            fonteId: `${c.id}-${c.depois ? "depois" : "antes"}`,
-            trecho: (c.depois || c.antes).texto,
-          },
-        ],
-      })),
+      achados: changes.map((c) => {
+        const enq = c.enquadramento;
+        const fontePlaybook = enq?.clausulaId
+          ? fontes.find((f) => f.id === `playbook-${enq.clausulaId}`)
+          : null;
+        return {
+          alteracaoId: c.id,
+          explicacao: enq?.clausulaId
+            ? `Alteração de risco ${enq.risco} em ${enq.tema}. Padrão da carteira: ${enq.padrao}`
+            : `Você precisa revisar esta ${c.tipo === "remocao" ? "remoção" : "alteração"} no original.`,
+          proposta: enq?.alternativa
+            ? `Avalie aplicar a redação alternativa do playbook${enq.areaAdicional ? ` e registrar ciência de ${enq.areaAdicional}` : ""}.`
+            : "Registre sua decisão antes de solicitar aprovação.",
+          citacoes: [
+            {
+              fonteId: `${c.id}-${c.depois ? "depois" : "antes"}`,
+              trecho: (c.depois || c.antes).texto,
+            },
+            ...(fontePlaybook
+              ? [{ fonteId: fontePlaybook.id, trecho: enq.padrao }]
+              : []),
+          ],
+        };
+      }),
     };
   }
   const start = Date.now();
@@ -139,26 +166,68 @@ export async function analisar({
     exec.modelo =
       process.env.BEDROCK_MODEL_ID ||
       "us.anthropic.claude-sonnet-4-5-20250929-v1:0";
-    const r = await call({
-      modelId: exec.modelo,
-      system: [{ text: SYSTEM }],
-      messages: [
-        { role: "user", content: [{ text: JSON.stringify(context) }] },
-      ],
-      inferenceConfig: { maxTokens: 4500, temperature: 0 },
-    });
-    const text = r.output.message.content
-      .filter((c) => c.text)
-      .map((c) => c.text)
-      .join("");
-    const value = JSON.parse(text.replace(/^```json\s*|\s*```$/g, "").trim());
-    exec.tokens = r.usage || null;
-    if (!validarAnalise(value, fontes, changes))
-      throw new Error("unsupported_output");
+    const lotes = [];
+    let loteAtual = [];
+    let tamanhoLote = 0;
+    for (const ch of changes) {
+      const peso =
+        (ch.antes?.texto?.length || 0) + (ch.depois?.texto?.length || 0);
+      if (
+        loteAtual.length &&
+        (loteAtual.length >= 15 || tamanhoLote + peso > 30000)
+      ) {
+        lotes.push(loteAtual);
+        loteAtual = [];
+        tamanhoLote = 0;
+      }
+      loteAtual.push(ch);
+      tamanhoLote += peso;
+    }
+    if (loteAtual.length) lotes.push(loteAtual);
+
+    const achadosConsolidados = [];
+    const tokensTotal = { inputTokens: 0, outputTokens: 0, totalTokens: 0 };
+    for (const lote of lotes) {
+      const idsLote = new Set(lote.map((c) => c.id));
+      const fontesLote = fontes.filter(
+        (f) => !f.alteracaoId || idsLote.has(f.alteracaoId),
+      );
+      const contextoLote = {
+        contratoId: contrato.id,
+        comparacaoId: comparacao.id,
+        fontes: fontesLote,
+        semOrientacaoInterna: !politica,
+      };
+      const r = await call({
+        modelId: exec.modelo,
+        system: [{ text: SYSTEM }],
+        messages: [
+          { role: "user", content: [{ text: JSON.stringify(contextoLote) }] },
+        ],
+        inferenceConfig: { maxTokens: 4500, temperature: 0 },
+      });
+      const text = r.output.message.content
+        .filter((c) => c.text)
+        .map((c) => c.text)
+        .join("");
+      const value = JSON.parse(
+        text.replace(/^```json\s*|\s*```$/g, "").trim(),
+      );
+      if (r.usage) {
+        tokensTotal.inputTokens += r.usage.inputTokens || 0;
+        tokensTotal.outputTokens += r.usage.outputTokens || 0;
+        tokensTotal.totalTokens += r.usage.totalTokens || 0;
+      }
+      if (!validarAnalise(value, fontesLote, lote))
+        throw new Error("unsupported_output");
+      achadosConsolidados.push(...value.achados);
+    }
+    exec.tokens = tokensTotal.totalTokens ? tokensTotal : null;
+    exec.lotes = lotes.length;
     return {
       ...exec,
       status: "aguardando_conferencia",
-      achados: value.achados,
+      achados: achadosConsolidados,
       duracaoMs: Date.now() - start,
       mensagem:
         "Confira se os trechos citados sustentam a explicação. O sistema verificou a origem das citações; você avalia o sentido.",

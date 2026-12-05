@@ -90,9 +90,9 @@ A especificação que orientou esta versão veio de uma revisão jurídica do ap
 - PDF com texto, DOCX, TXT e Markdown; limite de 2 MB, 80 páginas e 100 mil caracteres extraídos.
 - Originais preservados com SHA-256 dos bytes, extração separada e localização por página ou parágrafo.
 - Extração em worker com limite de memória e 20 segundos. PDFs com extração insuficiente bloqueiam aprovação. OCR ainda não está disponível.
-- DOCX exige conferência de comentários, tabelas e alterações controladas no original.
-- Alinhamento por título, conteúdo e parágrafo. Renumeração recebe identificação própria. Inclusões e remoções podem representar trechos movidos ou reescritos; o revisor confere a correspondência.
-- Políticas pertencem ao contrato e têm versões e vigência. Playbooks por categoria, políticas com aprovação própria e anexos de aprovação externa ainda exigem desenvolvimento.
+- DOCX detecta e contabiliza inserções/exclusões controladas (Track Changes), tabelas e comentários no XML; a conferência no original continua obrigatória.
+- Alinhamento por título, conteúdo e parágrafo, com diferença palavra por palavra (redline) nas alterações. Renumeração recebe identificação própria. Inclusões e remoções podem representar trechos movidos ou reescritos; o revisor confere a correspondência.
+- Playbooks pré-configurados por carteira (`Fornecedores TI`, `Agências`, `Logística`) com biblioteca de cláusulas padrão e redação alternativa aplicável na revisão, geração de minuta inicial pelo modelo da carteira, extração de obrigações/prazos, roteamento condicional de ciência por área, busca no conteúdo das minutas e relatório executivo imprimível em HTML. Playbooks editáveis pela interface e anexos de aprovação externa ainda exigem desenvolvimento.
 
 ## Acesso e aprovação
 

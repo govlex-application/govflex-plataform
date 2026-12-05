@@ -16,7 +16,7 @@ Status: implementação do fluxo de revisão em 05/12/2026. Consulte a tabela ab
 | P1 Aprovação e concorrência | Parcial              | Revisão otimista, S3 condicional, bloqueio de repetição e aprovação por versão/hash/política; procedência de aprovação externa permanece fora do produto |
 | P1 Agentes                  | Parcial              | Contexto filtrado, guardrails A5/A6, schema, trechos citados, limite de contexto e timeout; falta orçamento distribuído                                 |
 | P1 Operação                 | Parcial              | Limites de arquivo e extração, persistência e eventos; falta antimalware, retenção/exclusão, auditoria externa e controle distribuído                    |
-| P2 Piloto                   | Parcial              | DOCX, revisão com responsável e exportação JSON; OCR, processamento avançado de Word e validação com juristas continuam pendentes                        |
+| P2 Piloto                   | Parcial              | DOCX com detecção de Track Changes/comentários/tabelas, redline palavra a palavra, playbooks por carteira com redação alternativa, geração de minuta padrão, obrigações detectadas, ciência multi-área, busca no conteúdo e relatório executivo HTML/JSON; OCR e validação com juristas continuam pendentes |
 | P3 Expansão                 | Planejado            | Integrações externas, obrigações, MCP e templates dependem do piloto                                                                                     |
 | Escrita                     | Revisada             | Interface, mensagens e prompts com orientações em docs/ESCRITA.md; documentos originais fictícios preservados                                            |
 
