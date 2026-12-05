@@ -155,6 +155,6 @@ Os testes cobrem comparação, DOCX, extração insuficiente, segregação, revo
 
 ## AWS
 
-scripts/deploy-aws.sh prepara os arquivos e publica a demo na infraestrutura descrita no script. Requer AWS CLI, buckets privados, tabela da trilha antiga, papel da Lambda e CloudFront. A publicação exige instrução do responsável. Este commit não publica a aplicação nem cria recursos AWS.
+scripts/deploy-aws.sh prepara os arquivos e publica a demo na infraestrutura descrita no script. Requer AWS CLI. Com a variável PILHA (por exemplo PILHA=govlex-pr3), o script cria e usa buckets, tabela, papel, Lambda e CloudFront próprios, com outro link, sem tocar na publicação padrão. A publicação exige instrução do responsável. Este commit não publica a aplicação nem cria recursos AWS.
 
 R² Solutions Group – Tech & Consulting
