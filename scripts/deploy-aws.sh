@@ -16,6 +16,11 @@ if [ "$PILHA" = "govflex" ]; then
   FUNCAO=${FUNCAO:-govflex-api}
   COMENTARIO=govflex-demo
 else
+  # esse nome cairia no bucket do front da pilha padrão
+  if [ "$PILHA" = "govflex-plataform" ]; then
+    echo "PILHA=govflex-plataform colide com o bucket da pilha padrão. Use outro nome." >&2
+    exit 1
+  fi
   FONTES=$PILHA-fontes-$CONTA
   FRONT=$PILHA-front-$CONTA
   TABELA=$PILHA-trilha
@@ -36,9 +41,14 @@ fi
 
 # pilha nova: cria o que ainda não existe
 for B in "$FONTES" "$FRONT"; do
-  if ! aws s3api head-bucket --bucket "$B" >/dev/null 2>&1; then
+  # só vale bucket desta conta: nome igual em conta de terceiro não serve de origem
+  if ! aws s3api head-bucket --bucket "$B" --expected-bucket-owner "$CONTA" >/dev/null 2>&1; then
     echo "> criando bucket $B"
-    aws s3api create-bucket --bucket "$B" >/dev/null
+    if [ "$REGIAO" = "us-east-1" ]; then
+      aws s3api create-bucket --bucket "$B" >/dev/null
+    else
+      aws s3api create-bucket --bucket "$B" --create-bucket-configuration "LocationConstraint=$REGIAO" >/dev/null
+    fi
     aws s3api put-public-access-block --bucket "$B" --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
   fi
 done
@@ -122,10 +132,15 @@ if [ "$DIST" = "None" ] || [ -z "$DIST" ]; then
     OAI=$(aws cloudfront create-cloud-front-origin-access-identity --cloud-front-origin-access-identity-config "CallerReference=$PILHA-$(date +%s),Comment=$PILHA-front" --query CloudFrontOriginAccessIdentity.Id --output text)
   fi
   # a identidade recém-criada leva alguns segundos para ser aceita na política do bucket
+  POLITICA_OK=
   for _ in 1 2 3 4 5 6; do
-    aws s3api put-bucket-policy --bucket "$FRONT" --policy "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"AWS\":\"arn:aws:iam::cloudfront:user/CloudFront Origin Access Identity $OAI\"},\"Action\":\"s3:GetObject\",\"Resource\":\"arn:aws:s3:::$FRONT/*\"}]}" 2>/dev/null && break
+    aws s3api put-bucket-policy --bucket "$FRONT" --policy "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"AWS\":\"arn:aws:iam::cloudfront:user/CloudFront Origin Access Identity $OAI\"},\"Action\":\"s3:GetObject\",\"Resource\":\"arn:aws:s3:::$FRONT/*\"}]}" 2>/dev/null && { POLITICA_OK=1; break; }
     sleep 5
   done
+  if [ -z "$POLITICA_OK" ]; then
+    echo "Não consegui liberar o bucket $FRONT para o CloudFront. Rode o deploy de novo." >&2
+    exit 1
+  fi
   cat > .dist/cf.json <<JSON
 {
   "CallerReference": "$PILHA-$(date +%s)",
