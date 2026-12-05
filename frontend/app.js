@@ -188,7 +188,14 @@ async function busy(fn, message = "Salvando…") {
 }
 async function refresh() {
   data = await api("contratos");
-  renderList();
+  const q = $("search").value.trim().toLowerCase();
+  if (q.length >= 2) {
+    await buscarNoServidor(q);
+  } else {
+    searchHits = {};
+    searchQuery = "";
+    renderList();
+  }
   renderCase();
   if (user) syncChatScope();
 }
