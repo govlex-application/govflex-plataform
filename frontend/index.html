@@ -1,0 +1,124 @@
+<!doctype html>
+<!-- R² Solutions Group – Tech & Consulting -->
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#171a2b" />
+  <title>GovFlex: este contrato está autorizado para assinatura?</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Public+Sans:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="estilo.css" />
+</head>
+<body>
+  <header class="barra">
+    <span class="marca">GovFlex</span>
+    <label class="quem">Consulta de
+      <select id="usuario"></select>
+    </label>
+  </header>
+
+  <main>
+    <section class="abertura">
+      <div class="abertura-texto">
+        <h1>Este contrato está autorizado para assinatura?</h1>
+        <p class="caso">Contrato CTR-2026-0147 com a DataPonte Tecnologia, serviços de nuvem para o e-commerce, R$ 1.200.000,00, carteira Fornecedores TI.</p>
+        <p class="vigente">Versão vigente no sistema de contratos: <b id="versaoVigente">…</b> <span id="statusAssinatura" class="status"></span></p>
+      </div>
+      <aside class="qr" aria-label="Abrir no celular">
+        <img src="qr.svg" alt="QR code para abrir esta página no celular" width="132" height="132" />
+        <p>Aponte a câmera do celular para abrir esta página.</p>
+      </aside>
+    </section>
+
+    <section class="rodadas" aria-label="Rodar um teste">
+      <button id="teste1" class="rodada destaque">
+        <b>Teste 1</b>
+        <span>Contrato na v3, aprovação da v3</span>
+      </button>
+      <button id="teste2" class="rodada">
+        <b>Teste 2</b>
+        <span>Sistema muda para a v4, aprovação continua da v3</span>
+      </button>
+      <form id="formPergunta" class="pergunta">
+        <label for="pergunta">Ou pergunte com suas palavras</label>
+        <div class="pergunta-linha">
+          <input id="pergunta" value="Este contrato está autorizado para assinatura?" maxlength="500" />
+          <button type="submit" id="perguntar">Perguntar</button>
+        </div>
+      </form>
+    </section>
+
+    <section id="espera" class="espera oculto" role="status">
+      <p id="carregando" class="espera-texto">Consultando as fontes e conferindo a aprovação…</p>
+      <div class="barra-espera" aria-hidden="true"><span></span></div>
+      <p class="nota">Costuma levar de 6 a 10 segundos.</p>
+    </section>
+
+    <p id="comeco" class="comeco">Comece pelo Teste 1. Depois rode o Teste 2 para ver a resposta mudar quando o contrato muda de versão.</p>
+
+    <div id="resultado" class="oculto">
+      <section id="veredito" class="veredito" aria-live="polite">
+        <p class="selo"><span id="icone" class="icone" aria-hidden="true"></span><span id="selo"></span></p>
+        <p id="resumo" class="resumo"></p>
+        <div class="veredito-acao">
+          <button id="enviar">Enviar para assinatura</button>
+          <span id="retornoAcao" role="status"></span>
+        </div>
+      </section>
+
+      <section id="elo" class="elo">
+        <h2>A aprovação vale para o que está vigente?</h2>
+        <div class="elo-grade" id="eloGrade"></div>
+        <div id="mudancas"></div>
+      </section>
+
+      <div class="duas">
+        <section>
+          <h2>Por que a IA respondeu isso</h2>
+          <ul id="justificativa" class="porques"></ul>
+          <div id="alertas"></div>
+          <p id="proximoPasso" class="proximo"></p>
+          <p class="nota" id="metaIA"></p>
+        </section>
+        <section>
+          <h2>Controles conferidos em código</h2>
+          <p class="nota" id="resumoControles"></p>
+          <ul id="controles" class="controles"></ul>
+        </section>
+      </div>
+
+      <section>
+        <h2>Evidências entregues à IA</h2>
+        <ul id="evidencias" class="evidencias"></ul>
+      </section>
+    </div>
+
+    <section>
+      <div class="titulo-linha">
+        <h2>Registro das rodadas</h2>
+        <button id="atualizarTrilha" class="link">Atualizar</button>
+      </div>
+      <ul id="rodadas" class="registro"></ul>
+    </section>
+
+    <section>
+      <h2>Trilha de auditoria</h2>
+      <ol id="trilha" class="trilha"></ol>
+    </section>
+  </main>
+
+  <dialog id="modalFonte">
+    <div class="titulo-linha"><b id="tituloFonte"></b><button id="fecharFonte" class="link">Fechar</button></div>
+    <p class="nota" id="metaFonte"></p>
+    <pre id="conteudoFonte"></pre>
+  </dialog>
+
+  <footer>
+    <p>Dados fictícios da Nimbus Varejo. O acesso é simulado pelo seletor de usuário.</p>
+    <p>R² Solutions Group – Tech &amp; Consulting</p>
+  </footer>
+  <script src="app.js" type="module"></script>
+</body>
+</html>
