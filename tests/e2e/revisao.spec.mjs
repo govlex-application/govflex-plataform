@@ -244,3 +244,105 @@ test("dicas guiadas em balão no primeiro contato e reabertura", async ({
     ),
   ).toBe(true);
 });
+
+test("chat de IA responde sobre contratos autorizados e bloqueia contratos sem acesso", async ({
+  page,
+}) => {
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+
+  await page.goto("/workspace.html");
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Contratos", exact: true }),
+  ).toBeVisible();
+  if ((await page.locator("#contracts button").count()) === 0) {
+    await page
+      .getByRole("button", { name: "Carregar exemplos das suas carteiras" })
+      .click();
+  }
+
+  await page.getByRole("button", { name: "Chat de IA", exact: true }).click();
+  const drawer = page.locator("#chatDrawer");
+  await expect(drawer).toBeVisible();
+  await expect(drawer.locator("#chatAccessNote")).toContainText(
+    "Fornecedores TI, Logística",
+  );
+
+  // Escopo: todos os contratos da carteira da Ana
+  await drawer.locator("#chatScope").selectOption("");
+  await drawer
+    .getByRole("button", {
+      name: "Quais contratos estão disponíveis na minha carteira?",
+    })
+    .click();
+  await expect(drawer.locator(".chat-msg-body").last()).toContainText(
+    "DataPonte",
+  );
+  await expect(drawer.locator(".chat-msg-body").last()).toContainText(
+    "TransLeste",
+  );
+
+  // Ana não tem acesso à carteira Agências (Faro Criativo)
+  await drawer
+    .locator("#chatInput")
+    .fill("Qual o valor do contrato da Faro Criativo?");
+  await drawer.getByRole("button", { name: "Enviar", exact: true }).click();
+  await expect(drawer.locator(".chat-msg-body").last()).toContainText(
+    "Não encontrei esse contrato nas suas carteiras autorizadas.",
+  );
+
+  // Rascunho não enviado da Ana não pode permanecer ao trocar para Carla
+  await drawer
+    .locator("#chatInput")
+    .fill("Rascunho privado da Ana sobre DataPonte");
+
+  // Troca para Carla Mendes: histórico e rascunho limpam e gaveta fecha
+  await drawer.getByRole("button", { name: "Fechar", exact: true }).click();
+  await page.getByRole("button", { name: "Trocar perfil" }).click();
+  await page.getByLabel("Perfil da demonstração").selectOption("carla.mendes");
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Contratos", exact: true }),
+  ).toBeVisible();
+  if ((await page.locator("#contracts button").count()) === 0) {
+    await page
+      .getByRole("button", { name: "Carregar exemplos das suas carteiras" })
+      .click();
+  }
+
+  await page.getByRole("button", { name: "Chat de IA", exact: true }).click();
+  await expect(drawer).toBeVisible();
+  await expect(drawer.locator(".chat-msg")).toHaveCount(0);
+  await expect(drawer.locator("#chatInput")).toHaveValue("");
+  await expect(drawer.locator("#chatAccessNote")).toContainText("Agências");
+
+  await drawer
+    .locator("#chatInput")
+    .fill("Quais contratos estão disponíveis na minha carteira?");
+  await drawer.getByRole("button", { name: "Enviar", exact: true }).click();
+  await expect(drawer.locator(".chat-msg-body").last()).toContainText(
+    "Faro Criativo",
+  );
+  await expect(drawer.locator(".chat-msg-body").last()).not.toContainText(
+    "DataPonte",
+  );
+
+  // Carla pergunta sobre contrato da DataPonte (sem acesso)
+  await drawer
+    .locator("#chatInput")
+    .fill("Me fale sobre o contrato da DataPonte");
+  await drawer.getByRole("button", { name: "Enviar", exact: true }).click();
+  await expect(drawer.locator(".chat-msg-body").last()).toContainText(
+    "Não encontrei esse contrato nas suas carteiras autorizadas.",
+  );
+
+  // Responsivo no celular com a gaveta aberta
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  expect(errors).toEqual([]);
+});

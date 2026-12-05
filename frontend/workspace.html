@@ -124,6 +124,49 @@
       <button id="downloadSource" class="secondary">Baixar original</button>
       <div id="sourceText"></div>
     </dialog>
+    <aside
+      id="chatDrawer"
+      class="chat-drawer"
+      aria-label="Chat sobre contratos"
+      hidden
+    >
+      <div class="chat-header">
+        <div class="chat-title-group">
+          <h2>Chat sobre contratos</h2>
+          <span id="chatModeBadge" class="badge"></span>
+        </div>
+        <div class="actions">
+          <button type="button" id="clearChat" class="secondary">Limpar</button>
+          <button type="button" id="closeChat" class="secondary">Fechar</button>
+        </div>
+      </div>
+      <div class="chat-scope">
+        <label
+          >Escopo da conversa<select id="chatScope"></select
+        ></label>
+        <p id="chatAccessNote" class="chat-access-note"></p>
+      </div>
+      <div
+        id="chatMessages"
+        class="chat-messages"
+        role="log"
+        aria-live="polite"
+      ></div>
+      <form id="chatForm" class="chat-form">
+        <label class="sr-only" for="chatInput"
+          >Pergunta sobre os contratos</label
+        >
+        <textarea
+          id="chatInput"
+          name="mensagem"
+          rows="2"
+          maxlength="1000"
+          placeholder="Pergunte sobre cláusulas, valores, prazos ou pendências…"
+          required
+        ></textarea>
+        <button type="submit" id="chatSend">Enviar</button>
+      </form>
+    </aside>
     <footer>GovLex · R² Solutions Group – Tech &amp; Consulting</footer>
     <script src="app.js" type="module"></script>
   </body>
