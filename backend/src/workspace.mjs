@@ -227,14 +227,6 @@ export async function operar({ repo, user, acao, body, chamarModelo }) {
     await gravar(repo, state, user);
     return summary(c);
   }
-  if (acao === "responder") {
-    const contrato = state.contratos.find(
-      (x) =>
-        x.id === body.contratoId && x.organizacao === user.organizacao,
-    );
-    if (contrato && version(contrato, body.versaoId).autor !== user.id)
-      throw erro(403, "Só quem enviou esta versão pode responder à devolução.");
-  }
   const c = acessar(state, user, body.contratoId);
   if (acao === "documento") {
     const v = version(c, body.versaoId);

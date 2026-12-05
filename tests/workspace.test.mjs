@@ -890,3 +890,28 @@ test("rota responder aceita a sessão do autor da versão", async () => {
     false,
   );
 });
+
+test("responder não revela contrato fora da carteira", async () => {
+  const c = await create();
+  const v = await op("anexar", { contratoId: c.id, ...base(textoA) });
+  const erroDaAcao = async (body) => {
+    try {
+      await op("responder", body, carla);
+      return null;
+    } catch (error) {
+      return error;
+    }
+  };
+  const foraDaCarteira = await erroDaAcao({
+    contratoId: c.id,
+    versaoId: v.versoes[0].id,
+    resposta: "Conferido.",
+  });
+  const inexistente = await erroDaAcao({
+    contratoId: "contrato-inexistente",
+    versaoId: v.versoes[0].id,
+    resposta: "Conferido.",
+  });
+  assert.equal(foraDaCarteira.status, 404);
+  assert.equal(foraDaCarteira.message, inexistente.message);
+});
