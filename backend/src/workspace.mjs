@@ -6,6 +6,7 @@ import { erro, perfis } from "./auth.mjs";
 import { extrair, comparar } from "./documentos.mjs";
 import { hash } from "./repositorio.mjs";
 import { analisar } from "./revisao-ia.mjs";
+import { consultarCerebroWorkspace } from "./cerebro.mjs";
 const now = () => new Date().toISOString();
 const id = () => randomUUID();
 const MARCA_DAGUA = "VERSÃO NÃO APROVADA – não use para assinatura";
@@ -321,6 +322,58 @@ export async function operar({ repo, user, acao, body, chamarModelo }) {
       aprovada,
       aviso,
     };
+  }
+  if (acao === "consultar") {
+    const perguntaRaw =
+      typeof body.pergunta === "string" && body.pergunta.trim()
+        ? body.pergunta.trim()
+        : "Este contrato está pronto para encaminhamento?";
+    if (perguntaRaw.length > 500)
+      throw erro(400, "A pergunta pode ter até 500 caracteres.");
+    const resultado = await consultarCerebroWorkspace({
+      state,
+      user,
+      contratoId: c.id,
+      pergunta: perguntaRaw,
+      chamarModelo,
+    });
+    const detalheEvento = {
+      consultaId: resultado.id,
+      pergunta: perguntaRaw,
+      decisao: resultado.decisaoCamada,
+      recomendacao: resultado.recomendacaoFinal,
+      modo: resultado.modo,
+      evidencias: resultado.resposta.evidencias_usadas,
+    };
+    let salvo = false;
+    for (let tentativa = 0; tentativa < 3; tentativa += 1) {
+      const atualState = tentativa === 0 ? state : await repo.ler(user.organizacao);
+      const contratoAtual = acessar(atualState, user, c.id);
+      registrar(atualState, user, contratoAtual, "consulta_cerebro", detalheEvento);
+      if (
+        Buffer.byteLength(JSON.stringify(atualState)) > 40 * 1024 * 1024 ||
+        atualState.eventos.length > 10000
+      ) {
+        throw erro(
+          413,
+          "Limite de armazenamento do piloto. Exporte os dados antes de ampliar o uso.",
+        );
+      }
+      try {
+        await gravar(repo, atualState, user);
+        salvo = true;
+        break;
+      } catch (e) {
+        if (e.status !== 409) throw e;
+      }
+    }
+    if (!salvo) {
+      throw erro(
+        409,
+        "Outra pessoa alterou os dados durante a consulta. Tente novamente.",
+      );
+    }
+    return resultado;
   }
   // Every mutation includes the revision read by the client. No stale approvals or silent overwrites.
   if (body.revisao !== state.revisao)
