@@ -153,6 +153,9 @@ export async function analisar({
   }
   const start = Date.now();
   try {
+    const prazoTotalMs = 45000;
+    const deadline = Date.now() + prazoTotalMs;
+    const abortTotal = AbortSignal.timeout(prazoTotalMs);
     let call = chamarModelo;
     if (!call) {
       const { BedrockRuntimeClient, ConverseCommand } =
@@ -160,7 +163,7 @@ export async function analisar({
       const client = new BedrockRuntimeClient({});
       call = (input) =>
         client.send(new ConverseCommand(input), {
-          abortSignal: AbortSignal.timeout(25000),
+          abortSignal: abortTotal,
         });
     }
     exec.modelo =
@@ -187,7 +190,9 @@ export async function analisar({
 
     const achadosConsolidados = [];
     const tokensTotal = { inputTokens: 0, outputTokens: 0, totalTokens: 0 };
-    for (const lote of lotes) {
+    const executarLote = async (lote) => {
+      if (abortTotal.aborted || Date.now() >= deadline)
+        throw new Error("timeout");
       const idsLote = new Set(lote.map((c) => c.id));
       const fontesLote = fontes.filter(
         (f) => !f.alteracaoId || idsLote.has(f.alteracaoId),
@@ -213,14 +218,23 @@ export async function analisar({
       const value = JSON.parse(
         text.replace(/^```json\s*|\s*```$/g, "").trim(),
       );
-      if (r.usage) {
-        tokensTotal.inputTokens += r.usage.inputTokens || 0;
-        tokensTotal.outputTokens += r.usage.outputTokens || 0;
-        tokensTotal.totalTokens += r.usage.totalTokens || 0;
-      }
       if (!validarAnalise(value, fontesLote, lote))
         throw new Error("unsupported_output");
-      achadosConsolidados.push(...value.achados);
+      return { achados: value.achados, usage: r.usage };
+    };
+    const CONCORRENCIA = 3;
+    for (let i = 0; i < lotes.length; i += CONCORRENCIA) {
+      const resultados = await Promise.all(
+        lotes.slice(i, i + CONCORRENCIA).map(executarLote),
+      );
+      for (const res of resultados) {
+        if (res.usage) {
+          tokensTotal.inputTokens += res.usage.inputTokens || 0;
+          tokensTotal.outputTokens += res.usage.outputTokens || 0;
+          tokensTotal.totalTokens += res.usage.totalTokens || 0;
+        }
+        achadosConsolidados.push(...res.achados);
+      }
     }
     exec.tokens = tokensTotal.totalTokens ? tokensTotal : null;
     exec.lotes = lotes.length;
