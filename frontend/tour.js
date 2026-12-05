@@ -33,6 +33,7 @@ export function createTour({ storageKey, steps }) {
   let index = 0;
   let activeEl = null;
   let activeStepId = null;
+  let returnFocusEl = null;
   let rafId = 0;
 
   const bubble = document.createElement("aside");
@@ -260,14 +261,27 @@ export function createTour({ storageKey, steps }) {
     window.addEventListener("scroll", scheduleReposition, { passive: true });
     document.addEventListener("keydown", onKeyDown);
     render(true);
-    if (force) btnNext.focus({ preventScroll: true });
+    if (force) {
+      returnFocusEl =
+        document.activeElement instanceof HTMLElement &&
+        !bubble.contains(document.activeElement)
+          ? document.activeElement
+          : null;
+      btnNext.focus({ preventScroll: true });
+    }
     return true;
   }
 
   function stop(markSeen = false) {
     if (markSeen) writeSeen(storageKey);
+    const shouldRestoreFocus =
+      returnFocusEl &&
+      (bubble.contains(document.activeElement) ||
+        document.activeElement === document.body);
+    const focusTarget = shouldRestoreFocus ? returnFocusEl : null;
     open = false;
     activeStepId = null;
+    returnFocusEl = null;
     clearHighlight();
     bubble.hidden = true;
     if (rafId) {
@@ -277,6 +291,9 @@ export function createTour({ storageKey, steps }) {
     window.removeEventListener("resize", scheduleReposition);
     window.removeEventListener("scroll", scheduleReposition);
     document.removeEventListener("keydown", onKeyDown);
+    if (focusTarget && isVisible(focusTarget)) {
+      focusTarget.focus({ preventScroll: true });
+    }
   }
 
   function refresh() {

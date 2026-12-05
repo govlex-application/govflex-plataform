@@ -196,6 +196,9 @@ test("dicas guiadas em balão no primeiro contato e reabertura", async ({
   expect(total).toBeGreaterThanOrEqual(10);
   await page.keyboard.press("ArrowRight");
   await expect(bubble.locator(".tour-title")).toHaveText("Buscar na carteira");
+  await page.keyboard.press("Escape");
+  await expect(bubble).toBeHidden();
+  await expect(page.locator("#startTour")).toBeFocused();
 
   await page.goto("/demo.html");
   await page.locator('[data-perfil="ana.souza"]').click();
