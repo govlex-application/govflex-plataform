@@ -1,6 +1,6 @@
 # GovFlex · Este contrato está autorizado para assinatura?
 
-Demo do BLIS II. Uma camada de contexto (COGFRA) cruza o contrato vigente com a aprovação formal antes de a IA responder. O código decide; a IA (Claude no Amazon Bedrock) explica, sempre citando as fontes.
+Uma camada de contexto (COGFRA) cruza o contrato vigente com a aprovação formal antes de a IA responder. O código decide; a IA (Claude no Amazon Bedrock) explica, sempre citando as fontes.
 
 Todos os dados são sintéticos (Nimbus Varejo, DataPonte, CTR-2026-0147).
 

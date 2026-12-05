@@ -223,6 +223,7 @@ export async function consultarContrato({ fontes, usuarioId, contratoId, agora =
     },
     aprovacoes: aprovacoes.map((a) => ({
       fonte: a.chave, aprovador: a.eml.deNome, versaoAprovada: a.eml.versaoAprovada,
+      contratoCitado: a.eml.contratoId, hashAprovado: a.eml.hash,
       validade: a.eml.validade, checagens: a.checagens, aplicavel: a.aplicavel
     })),
     mudancasDesdeAprovacao: mudancas,

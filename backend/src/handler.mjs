@@ -94,7 +94,7 @@ export async function handler(evento) {
       const contratoId = String(corpo.contratoId || CONTRATO_DEMO);
       const camada = await consultarContrato({ fontes, usuarioId, contratoId });
       const bloqueios = [];
-      if (camada.decisao !== 'AUTORIZADO') bloqueios.push(`Camada não autorizou (${camada.decisao}).`);
+      if (camada.decisao !== 'AUTORIZADO') bloqueios.push(camada.decisao === 'BLOQUEADO' ? 'Você não tem acesso a esta carteira.' : 'Não há aprovação que valha para a versão vigente.');
       if (!camada.usuario?.podeEnviarParaAssinatura) bloqueios.push(`${camada.usuario?.nome || usuarioId} não tem permissão para enviar contrato para assinatura.`);
       if (camada.contrato?.statusAssinatura === 'enviado_para_assinatura') bloqueios.push('Contrato já foi enviado para assinatura.');
       const permitido = bloqueios.length === 0;

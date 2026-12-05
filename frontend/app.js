@@ -23,9 +23,9 @@ async function api(caminho, opcoes = {}) {
 async function carregarEstado() {
   const { corpo } = await api('estado');
   $('versaoVigente').textContent = corpo.versaoVigente;
-  $('statusAssinatura').textContent = corpo.statusAssinatura === 'enviado_para_assinatura' ? 'enviado para assinatura' : 'aguardando envio';
+  $('statusAssinatura').textContent = corpo.statusAssinatura === 'enviado_para_assinatura' ? '(enviado para assinatura)' : '(aguardando envio)';
   if (!$('usuario').options.length) {
-    $('usuario').innerHTML = corpo.usuarios.map((u) => `<option value="${u.id}">${esc(u.nome)} · ${esc(u.area)}</option>`).join('');
+    $('usuario').innerHTML = corpo.usuarios.map((u) => `<option value="${u.id}">${esc(u.nome)}, ${esc(u.area)}</option>`).join('');
     $('usuario').value = estado.usuarioId;
   }
   return corpo;
@@ -37,6 +37,8 @@ function ocupado(sim) {
 }
 
 async function perguntar(rodada = null) {
+  let falhou = false;
+  $('carregando').textContent = 'Consultando as fontes e conferindo a aprovação…';
   ocupado(true);
   $('retornoAcao').textContent = '';
   try {
@@ -48,45 +50,76 @@ async function perguntar(rodada = null) {
     estado.ultima = corpo;
     mostrar(corpo);
   } catch (e) {
-    alert(e.message);
+    $('carregando').textContent = `Não deu para consultar agora (${e.message}). Tente de novo.`;
+    $('carregando').classList.remove('oculto');
+    falhou = true;
   } finally {
     ocupado(false);
+    if (falhou) $('carregando').classList.remove('oculto');
     carregarEstado();
     carregarTrilha();
   }
 }
 
+const hashCurto = (h) => (h ? `${String(h).slice(0, 12)}…` : 'não informado');
+const NOME_STATUS = { ok: 'Conferido', falhou: 'Falhou', alerta: 'Atenção' };
+
+function linhaElo(rotulo, vigente, aprovado, bateu, classe = '') {
+  return `<div class="elo-linha">
+    <div class="elo-valor ${classe}"><small>${rotulo}</small>${esc(vigente)}</div>
+    <span class="sinal ${bateu ? 'ok' : 'falhou'}" role="img" aria-label="${bateu ? 'igual' : 'diferente'}">${bateu ? '=' : '≠'}</span>
+    <div class="elo-valor ${classe}"><small>${rotulo}</small>${esc(aprovado)}</div>
+  </div>`;
+}
+
 function mostrar(r) {
   $('resultado').classList.remove('oculto');
   const rec = r.recomendacaoFinal;
-  $('selo').className = `selo ${rec}`;
+  $('veredito').className = `veredito ${rec}`;
   $('selo').textContent = ROTULO_SELO[rec];
-  $('resumo').textContent = r.ia?.resumo || '';
-  $('justificativa').innerHTML = (r.ia?.justificativa || []).map((j) => `<li>${esc(j)}</li>`).join('');
-  const divergencia = r.guardrailsIA.filter((g) => g.resultado === 'falhou').map((g) => `Controle da IA: ${g.nome}. ${g.detalhe || ''}`);
+  $('resumo').textContent = r.ia?.resumo || r.camada.motivos?.[0] || '';
+  $('enviar').classList.toggle('oculto', rec === 'SEM_ACESSO');
+
+  const contrato = r.camada.contrato;
+  const ap = (r.camada.aprovacoes || []).find((a) => a.aplicavel) || (r.camada.aprovacoes || [])[0];
+  $('elo').classList.toggle('oculto', !contrato || !ap);
+  if (contrato && ap) {
+    $('eloGrade').innerHTML = `<div class="elo-linha elo-topo"><span>Vigente no sistema de contratos</span><span></span><span>Aprovado por ${esc(ap.aprovador)}</span></div>`
+      + linhaElo('Contrato', contrato.id, ap.contratoCitado || 'não informado', ap.checagens.identidade)
+      + linhaElo('Versão', contrato.versaoVigente, ap.versaoAprovada || 'não informada', ap.checagens.versao)
+      + linhaElo('Hash do arquivo', hashCurto(contrato.hashVigente), hashCurto(ap.hashAprovado), ap.checagens.hash, 'hash');
+  }
+  const mud = r.camada.mudancasDesdeAprovacao || [];
+  $('mudancas').innerHTML = mud.length ? `<div class="mud"><h3>O que mudou depois da aprovação</h3><ul>${mud.map((m) => `
+    <li><b>${esc(m.clausula)}</b><dl><dt>Aprovada</dt><dd>${esc(m.antes)}</dd><dt>Vigente</dt><dd>${esc(m.depois)}</dd></dl></li>`).join('')}</ul></div>` : '';
+
+  $('justificativa').innerHTML = (r.ia?.justificativa || r.camada.motivos || []).map((j) => `<li>${esc(j)}</li>`).join('');
+  const divergencia = r.guardrailsIA.filter((g) => g.resultado === 'falhou').map((g) => `${g.nome}. ${g.detalhe || ''} Vale a decisão dos controles.`);
   $('alertas').innerHTML = [...divergencia, ...(r.ia?.alertas || [])].map((a) => `<div class="alerta">${esc(a)}</div>`).join('');
   $('proximoPasso').textContent = r.ia?.proximo_passo ? `Próximo passo: ${r.ia.proximo_passo}` : '';
-  $('metaIA').textContent = `Modelo ${r.modelo} · ${r.chamadasDeFerramenta.length} consulta(s) à camada · ${(r.duracaoMs / 1000).toFixed(1)} s · trilha ${r.trilhaId}`;
+  $('metaIA').textContent = `Resposta em ${(r.duracaoMs / 1000).toFixed(1)} s, com ${r.chamadasDeFerramenta.length} consulta(s) às fontes. Registro ${r.trilhaId} na trilha.`;
 
-  const controles = [...r.camada.controles, ...r.guardrailsIA.map((g) => ({ ...g, letra: 'A', detalhe: g.detalhe || 'Checado depois da resposta da IA.' }))];
-  $('controles').innerHTML = controles.map((c) => `
-    <li><span class="tag ${c.resultado}">${c.resultado === 'ok' ? 'OK' : c.resultado === 'falhou' ? 'FALHOU' : 'ALERTA'}</span>
-    <div><b>${esc(c.id)} · ${esc(c.nome)}</b><small>${esc(c.detalhe)}</small></div></li>`).join('');
+  const controles = [...r.camada.controles, ...r.guardrailsIA.map((g) => ({ ...g, detalhe: g.detalhe || 'Conferido depois da resposta da IA.' }))];
+  const conta = (s) => controles.filter((c) => c.resultado === s).length;
+  $('resumoControles').textContent = `${conta('ok')} conferidos, ${conta('falhou')} falharam, ${conta('alerta')} pedem atenção.`;
+  const item = (c) => `<li><span class="marca-ctrl ${c.resultado}">${NOME_STATUS[c.resultado]}</span>
+    <div><b>${esc(c.nome)}</b><small>${esc(c.detalhe)}</small></div></li>`;
+  const pendentes = controles.filter((c) => c.resultado !== 'ok').sort((a, b) => (a.resultado === 'falhou' ? -1 : 1) - (b.resultado === 'falhou' ? -1 : 1));
+  const largo = matchMedia('(min-width:760px)').matches;
+  $('controles').innerHTML = pendentes.map(item).join('')
+    + `<li class="recolhe"><details ${largo ? 'open' : ''}><summary>Ver os ${conta('ok')} conferidos</summary><ul>${controles.filter((c) => c.resultado === 'ok').map(item).join('')}</ul></details></li>`;
 
   $('evidencias').innerHTML = r.camada.evidencias.length
     ? r.camada.evidencias.map((e) => `
-      <div class="ev ${e.papel}">
-        <b>${e.id} · ${esc(ROTULO_EV[e.tipo] || e.tipo)}</b>
-        <span class="sub">${esc(e.origem)} · ${esc(PAPEL_EV[e.papel] || '')}</span>
-        <span>${esc(e.trecho)}</span>
-        <code>${esc(e.chave)}${e.versaoObjeto ? ` · versão ${esc(e.versaoObjeto)}` : ''}</code>
-        <button class="link" data-fonte="${esc(e.chave)}">abrir fonte</button>
-      </div>`).join('')
-    : '<p class="sub">Nenhum dado do contrato foi entregue à IA.</p>';
-
-  const mud = r.camada.mudancasDesdeAprovacao || [];
-  $('mudancas').innerHTML = mud.length ? `<div class="mud"><p class="rotulo">Cláusulas alteradas entre a versão aprovada e a vigente</p>
-    <table><tr><th>Cláusula</th><th>Aprovada</th><th>Vigente</th></tr>${mud.map((m) => `<tr><td>${esc(m.clausula)}</td><td>${esc(m.antes)}</td><td>${esc(m.depois)}</td></tr>`).join('')}</table></div>` : '';
+      <li class="${e.papel}">
+        <b>${e.id}. ${esc(ROTULO_EV[e.tipo] || e.tipo)}</b>
+        <p class="origem">${esc(e.origem)}, ${esc(PAPEL_EV[e.papel] || '')}</p>
+        <p class="trecho">${esc(e.trecho)}</p>
+        <p class="arquivo">${esc(e.chave)}${e.versaoObjeto ? `, versão ${esc(curto(e.versaoObjeto))}` : ''}</p>
+        <button class="link" data-fonte="${esc(e.chave)}">Abrir fonte</button>
+      </li>`).join('')
+    : '<li class="vazio">Nenhum dado do contrato foi entregue à IA, porque quem consultou não tem acesso a esta carteira.</li>';
+  $('veredito').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 async function abrirFonte(chave) {
@@ -97,21 +130,32 @@ async function abrirFonte(chave) {
   $('modalFonte').showModal();
 }
 
+const NOME_DECISAO = { AUTORIZADO: 'Autorizado', REVISAO: 'Revisão', BLOQUEADO: 'Sem acesso', SEGUIR: 'Seguir', SOLICITAR_REVISAO: 'Solicitar revisão', SEM_ACESSO: 'Sem acesso' };
+
 async function carregarTrilha() {
   const { corpo } = await api('trilha?limite=40');
   const eventos = corpo.eventos || [];
-  const consultas = eventos.filter((e) => e.tipo === 'consulta');
-  $('tabelaTestes').querySelector('tbody').innerHTML = consultas.map((e) => `<tr>
-    <td>${hora(e.registradoEm)}</td><td>${esc(e.rodada?.nome || 'livre')}</td><td>${esc(e.usuarioId)}</td>
-    <td>${e.versaoVigente ? `Vigente ${esc(e.versaoVigente)}; aprovação v3` : 'Consulta fora da carteira'}</td><td>${esc(e.rodada?.esperado || '—')}</td>
-    <td>${esc(e.decisaoCamada)}</td><td>${esc(e.recomendacaoIA || '—')}</td>
-    <td>${(e.fontes || []).map((f) => `${esc(f.chave)} <span class="sub">(${esc(curto(f.versaoObjeto))})</span>`).join('<br>')}</td></tr>`).join('')
-    || '<tr><td colspan="8" class="sub">Nenhuma consulta ainda.</td></tr>';
+  const consultas = eventos.filter((e) => e.tipo === 'consulta').slice(0, 6);
+  $('rodadas').innerHTML = consultas.map((e) => {
+    const esperado = e.rodada?.esperado;
+    const bateu = esperado ? esperado.startsWith(e.recomendacaoIA || '?') : null;
+    return `<li>
+      <div class="cab"><b>${esc(e.rodada?.nome || 'Pergunta livre')}</b><span>${hora(e.registradoEm)}, ${esc(e.usuarioId)}</span></div>
+      <dl>
+        <dt>Entrada</dt><dd>${e.versaoVigente ? `Vigente ${esc(e.versaoVigente)}, aprovação da v3` : 'Consulta de fora da carteira'}</dd>
+        ${esperado ? `<dt>Esperado</dt><dd>${esc(NOME_DECISAO[esperado.split(' ')[0]] || esperado)}</dd>` : ''}
+        <dt>Observado</dt><dd>Controles: ${esc(NOME_DECISAO[e.decisaoCamada] || e.decisaoCamada)}. IA: ${esc(NOME_DECISAO[e.recomendacaoIA] || e.recomendacaoIA || 'sem resposta')}.
+          ${bateu === null ? '' : `<span class="${bateu ? 'bateu' : 'divergiu'}">${bateu ? 'Bateu com o esperado.' : 'Diferente do esperado.'}</span>`}</dd>
+      </dl>
+      <details><summary>${(e.fontes || []).length} fontes consultadas</summary>${(e.fontes || []).map((f) => `${esc(f.chave)} (versão ${esc(curto(f.versaoObjeto))})`).join('<br>')}</details>
+    </li>`;
+  }).join('') || '<li class="vazio">Nenhuma rodada ainda. Toque em Teste 1 para começar.</li>';
   $('trilha').innerHTML = eventos.map((e) => {
-    if (e.tipo === 'consulta') return `<li>${hora(e.registradoEm)} · <b>${esc(e.usuarioId)}</b> consultou ${esc(e.contratoId)} (vigente ${esc(e.versaoVigente || '—')}) → camada ${esc(e.decisaoCamada)}, IA ${esc(e.recomendacaoIA || '—')}</li>`;
-    if (e.tipo === 'acao') return `<li>${hora(e.registradoEm)} · <b>${esc(e.usuarioId)}</b> tentou enviar para assinatura → ${e.permitido ? 'permitido' : `bloqueado: ${esc(e.bloqueios.join(' '))}`}</li>`;
-    return `<li>${hora(e.registradoEm)} · ${esc(e.descricao)}</li>`;
-  }).join('');
+    const t = `<time>${hora(e.registradoEm)}</time>`;
+    if (e.tipo === 'consulta') return `<li>${t}<b>${esc(e.usuarioId)}</b> consultou ${esc(e.contratoId)}${e.versaoVigente ? ` (vigente ${esc(e.versaoVigente)})` : ''}. Controles: ${esc(NOME_DECISAO[e.decisaoCamada] || e.decisaoCamada)}. IA: ${esc(NOME_DECISAO[e.recomendacaoIA] || 'sem resposta')}.</li>`;
+    if (e.tipo === 'acao') return `<li>${t}<b>${esc(e.usuarioId)}</b> tentou enviar para assinatura: ${e.permitido ? 'permitido' : `bloqueado. ${esc(e.bloqueios.join(' '))}`}</li>`;
+    return `<li>${t}${esc(e.descricao)}</li>`;
+  }).join('') || '<li class="vazio">Sem registros.</li>';
 }
 
 async function rodarTeste(versao, rodada) {
@@ -123,11 +167,11 @@ async function rodarTeste(versao, rodada) {
 
 $('usuario').addEventListener('change', (e) => { estado.usuarioId = e.target.value; });
 $('formPergunta').addEventListener('submit', (e) => { e.preventDefault(); perguntar(); });
-$('teste1').addEventListener('click', () => rodarTeste('v3', { nome: 'Teste 1', esperado: 'SEGUIR (aprovação vale para a v3)' }));
-$('teste2').addEventListener('click', () => rodarTeste('v4', { nome: 'Teste 2', esperado: 'SOLICITAR_REVISAO (aprovação é da v3)' }));
+$('teste1').addEventListener('click', () => rodarTeste('v3', { nome: 'Teste 1', esperado: 'SEGUIR' }));
+$('teste2').addEventListener('click', () => rodarTeste('v4', { nome: 'Teste 2', esperado: 'SOLICITAR_REVISAO' }));
 $('enviar').addEventListener('click', async () => {
   const { corpo } = await api('acao', { method: 'POST', body: JSON.stringify({ usuarioId: estado.usuarioId, contratoId: 'CTR-2026-0147' }) });
-  $('retornoAcao').textContent = corpo.permitido ? 'Enviado. Registrado na trilha.' : `Bloqueado: ${corpo.bloqueios.join(' ')}`;
+  $('retornoAcao').textContent = corpo.permitido ? 'Enviado para assinatura e registrado na trilha.' : `Envio bloqueado. ${corpo.bloqueios.join(' ')}`;
   carregarEstado();
   carregarTrilha();
 });
