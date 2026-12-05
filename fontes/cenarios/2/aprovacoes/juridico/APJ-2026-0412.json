@@ -1,0 +1,23 @@
+{
+  "id": "APJ-2026-0412",
+  "tipo": "aprovacao_juridica",
+  "contratoId": "CTR-2026-0147",
+  "versao": "v3",
+  "hashSha256": "cbe4814a86057b65dd31354bb01e27f95feafd0375caf78aff3d7e6c697f35ce",
+  "aprovadorId": "marina.castro",
+  "aprovadoEm": "2026-12-04T11:42:00-03:00",
+  "validaAte": "2026-12-15",
+  "situacao": "ativa",
+  "clausulasReservadas": [
+    "9",
+    "11",
+    "14"
+  ],
+  "textoDaReserva": "Qualquer mudança nas cláusulas 9, 11 ou 14 precisa voltar para mim.",
+  "ressalvas": [],
+  "registro": {
+    "canal": "Fluxo de aprovações do sistema de contratos",
+    "autenticacao": "Login corporativo da aprovadora",
+    "notificacaoEmail": "<aprov-ctr-2026-0147-v3@nimbusvarejo.example>"
+  }
+}

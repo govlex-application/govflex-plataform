@@ -63,6 +63,21 @@ test('teste 2: versão final passa a v4 com aprovação da v3: duas pendências'
   assert.equal(r.validadeDaLiberacao, null);
 });
 
+test('teste 3: aprovação de outro contrato não libera o envio e não vaza dados do outro contrato', async () => {
+  const fontes = fontesEmMemoria(DIR);
+  await aplicarCenario(fontes, 3);
+  const r = await conferir(fontes);
+  assert.equal(r.veredito, 'PENDENTE');
+  assert.deepEqual(r.pendencias.map((p) => p.codigo), ['P-SEM-APROVACAO']);
+  assert.equal(estado(r, 'J1'), 'pendente');
+  for (const id of ['M1', 'M2', 'M3', 'M4', 'N1', 'K1', 'R1', 'R2', 'R3']) assert.equal(estado(r, id), 'conferido', id);
+  assert.ok(!JSON.stringify(r).includes('CTR-2026-0198'));
+  // voltar para o cenário 1 restaura a aprovação do contrato atual
+  await aplicarCenario(fontes, 1);
+  const restaurado = await conferir(fontes);
+  assert.equal(restaurado.veredito, 'LIBERADO');
+});
+
 test('perfil fora da carteira: consulta não permitida e nenhum dado do contrato', async () => {
   const r = await conferir(await cenario2(), 'carla.mendes');
   assert.equal(r.veredito, 'SEM_ACESSO');

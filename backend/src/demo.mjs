@@ -95,7 +95,7 @@ export async function handler(evento) {
       if (!temAcesso(c)) {
         return resposta(403, { ok: false, mensagem: 'Seu perfil não tem acesso a este contrato.' });
       }
-      const n = Number(corpo.cenario) === 2 ? 2 : 1;
+      const n = [1, 2, 3].includes(Number(corpo.cenario)) ? Number(corpo.cenario) : 1;
       await aplicarCenario(fontes, n);
       await trilha.registrar({ tipo: 'cenario', usuarioId, contratoId, texto: `${nomeDe(c.usuario)} alterou o cenário da demonstração: Teste ${n}.` });
       return resposta(200, { ok: true, cenario: n });

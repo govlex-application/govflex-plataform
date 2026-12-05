@@ -40,12 +40,13 @@ Responde "Este contrato pode ser enviado para assinatura?" para o contrato fict�
 
 O perfil vem da sessão de demonstração (POST /api/sessao) e as rotas ficam em /api/demo: estado, cenario, conferir, enviar, registro e documento.
 
-### Os dois testes
+### Os três testes
 
 | Teste | Cenário | Resultado |
 |---|---|---|
 | 1 | Versão final v3, registrada e aprovada pelo Jurídico, com aprovação de negócio, aceite da contraparte e signatários com poderes | `LIBERADO`: "Liberado para envio à assinatura" |
 | 2 | A versão final passa a ser a v4, registrada por Compras; a aprovação do Jurídico continua sendo da v3 | `PENDENTE`: "Não enviar: há pendência", com duas pendências, providência e responsável |
+| 3 | Versão final v3, mas a aprovação no fluxo pertence a outro contrato (Trilha 2) | `PENDENTE`: "Não enviar: há pendência", sem aprovação ativa para este contrato e sem vazar dados do outro contrato |
 | Acesso | Carla Mendes (Marketing) consulta | `SEM_ACESSO`: nenhum dado do contrato na tela, na API ou no registro |
 | Envio | "Enviar para assinatura" | Só com `LIBERADO` e perfil do Jurídico. A conferência roda de novo no servidor |
 

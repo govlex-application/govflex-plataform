@@ -43,7 +43,7 @@ const tourDemo = createTour({
       id: 'roteiro',
       selector: '#roteiro',
       title: 'Roteiro dos testes',
-      text: 'Alterne entre o Teste 1, com versão aprovada, e o Teste 2, com versão mais recente sem aprovação.',
+      text: 'Alterne entre o Teste 1 (v3 aprovada), o Teste 2 (v4 sem aprovação) e o Teste 3 (aprovação emitida para outro contrato).',
       placement: 'bottom',
     },
     {
@@ -135,7 +135,7 @@ function desenharAtos() {
 }
 
 function ocupado(sim) {
-  for (const id of ['teste1', 'teste2', 'conferir']) $(id).disabled = sim;
+  for (const id of ['teste1', 'teste2', 'teste3', 'conferir']) $(id).disabled = sim;
   mostrar('espera', sim);
   if (sim) { mostrar('resultado', false); mostrar('falha', false); mostrar('comeco', false); }
 }
@@ -231,8 +231,9 @@ let refazer = null;
 async function conferir(cenario, pergunta) {
   refazer = () => conferir(cenario, pergunta);
   if (cenario) {
-    $('teste1').classList.toggle('destaque', cenario !== 1);
+    $('teste1').classList.toggle('destaque', cenario === 3);
     $('teste2').classList.toggle('destaque', cenario === 1);
+    $('teste3').classList.toggle('destaque', cenario === 2);
   }
   ocupado(true);
   try {
@@ -284,6 +285,7 @@ async function abrirDocumento(id) {
 
 $('teste1').addEventListener('click', () => conferir(1));
 $('teste2').addEventListener('click', () => conferir(2));
+$('teste3').addEventListener('click', () => conferir(3));
 $('conferir').addEventListener('click', () => conferir(null));
 $('tentar').addEventListener('click', () => refazer && refazer());
 $('enviar').addEventListener('click', abrirConfirmacao);

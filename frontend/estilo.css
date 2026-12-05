@@ -188,7 +188,7 @@ footer { text-align:center; color:#1E293B; font-size:.82rem; padding:28px 16px; 
   .logo { height:46px; }
   .faixa { padding-left:24px; padding-right:24px; }
   .quem { flex-direction:row; align-items:center; gap:10px; font-size:.82rem; }
-  .testes { grid-template-columns:1fr 1fr; }
+  .testes { grid-template-columns:repeat(3, 1fr); }
   .cartao { padding:24px; }
   .cartao dl { grid-template-columns:1fr 1fr; gap:8px 32px; }
   .trabalho { grid-template-columns:auto 1fr; align-items:center; gap:16px; }
