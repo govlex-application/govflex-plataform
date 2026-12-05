@@ -69,10 +69,10 @@ const tourDemo = createTour({
     },
     {
       id: 'atos',
-      selector: 'section[aria-labelledby="tAtos"]',
+      selector: '#tAtos',
       title: 'Registro de atos',
       text: 'Acompanhe as consultas, verificações e tentativas de envio registradas para o perfil atual.',
-      placement: 'top',
+      placement: 'bottom',
     },
     {
       id: 'trocar',
@@ -221,7 +221,9 @@ function desenhar(c) {
   desenharExplicacao(completo ? c.explicacao : null);
 
   mostrar('resultado', true);
-  $('veredito').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  if (!tourDemo.isOpen()) {
+    $('veredito').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
   tourDemo.refresh();
 }
 

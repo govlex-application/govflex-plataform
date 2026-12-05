@@ -70,6 +70,10 @@
   border-top: 0;
 }
 
+.tour-bubble[data-side="none"] .tour-arrow {
+  display: none;
+}
+
 .tour-head {
   display: flex;
   align-items: center;

@@ -225,4 +225,10 @@ test("dicas guiadas em balão no primeiro contato e reabertura", async ({
   await expect(demoBubble).toBeHidden();
   await page.getByRole("button", { name: "Guia da página" }).click();
   await expect(demoBubble).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
 });

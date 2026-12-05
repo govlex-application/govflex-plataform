@@ -125,8 +125,10 @@ export function createTour({ storageKey, steps }) {
 
     const clampedLeft = Math.max(MARGIN, Math.min(left, vw - bw - MARGIN));
     const clampedTop = Math.max(MARGIN, Math.min(top, vh - bh - MARGIN));
+    const offscreen =
+      tr.bottom < MARGIN || tr.top > vh - MARGIN || tr.right < MARGIN || tr.left > vw - MARGIN;
 
-    bubble.dataset.side = side;
+    bubble.dataset.side = offscreen ? "none" : side;
     bubble.style.left = `${Math.round(clampedLeft)}px`;
     bubble.style.top = `${Math.round(clampedTop)}px`;
 
@@ -170,7 +172,7 @@ export function createTour({ storageKey, steps }) {
         rect.top < 24 || rect.bottom > window.innerHeight - 24;
       if (outOfView) {
         el.scrollIntoView({
-          block: "center",
+          block: rect.height > window.innerHeight * 0.55 ? "start" : "center",
           behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
             ? "auto"
             : "smooth",
