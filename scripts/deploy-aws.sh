@@ -26,16 +26,33 @@ if [ -z "$ATIVO" ] || ! printf '%s' "$ATIVO" | grep -q "$HASH_V3"; then
 fi
 
 echo "> lambda $FUNCAO"
-rm -f .dist/lambda.zip && mkdir -p .dist
-(cd backend && zip -qr ../.dist/lambda.zip src)
-AMBIENTE="Variables={FONTES_BUCKET=$FONTES,TRILHA_TABLE=$TABELA}"
+mkdir -p .dist/lambda
+rm -f .dist/lambda.zip
+cp package.json package-lock.json .dist/lambda/
+cp -R backend fontes .dist/lambda/
+npm ci --omit=dev --prefix .dist/lambda
+(cd .dist/lambda && zip -qr ../lambda.zip backend fontes node_modules package.json)
+export FONTES_BUCKET="$FONTES" TRILHA_TABLE="$TABELA"
+# Deploy is demo by default; corporate identity must be configured separately.
+export DEMO_MODE=${DEMO_MODE:-true}
+export IA_SIMULADA=${IA_SIMULADA:-false}
+if [ "$DEMO_MODE" = "true" ] && [ -z "${DEMO_SESSION_SECRET:-}" ]; then
+  echo "Defina DEMO_SESSION_SECRET antes de publicar a demo em várias instâncias." >&2
+  exit 1
+fi
+AMBIENTE=$(python3 - <<'PYENV'
+import json, os
+names = ['FONTES_BUCKET','TRILHA_TABLE','DEMO_MODE','IA_SIMULADA','DEMO_SESSION_SECRET','BEDROCK_MODEL_ID','AUTH_ISSUER','AUTH_AUDIENCE','AUTH_JWKS_URL','AUTH_PROFILES_JSON']
+print(json.dumps({'Variables': {key: os.environ[key] for key in names if key in os.environ}}))
+PYENV
+)
 if aws lambda get-function --function-name "$FUNCAO" >/dev/null 2>&1; then
   aws lambda update-function-code --function-name "$FUNCAO" --zip-file fileb://.dist/lambda.zip >/dev/null
   aws lambda wait function-updated --function-name "$FUNCAO"
-  aws lambda update-function-configuration --function-name "$FUNCAO" --environment "$AMBIENTE" --timeout 60 --memory-size 512 >/dev/null
+  aws lambda update-function-configuration --function-name "$FUNCAO" --handler backend/src/handler.handler --environment "$AMBIENTE" --timeout 60 --memory-size 1024 >/dev/null
 else
-  aws lambda create-function --function-name "$FUNCAO" --runtime nodejs22.x --handler src/handler.handler \
-    --role "$PAPEL" --zip-file fileb://.dist/lambda.zip --timeout 60 --memory-size 512 --environment "$AMBIENTE" >/dev/null
+  aws lambda create-function --function-name "$FUNCAO" --runtime nodejs22.x --handler backend/src/handler.handler \
+    --role "$PAPEL" --zip-file fileb://.dist/lambda.zip --timeout 60 --memory-size 1024 --environment "$AMBIENTE" >/dev/null
 fi
 aws lambda wait function-updated --function-name "$FUNCAO"
 

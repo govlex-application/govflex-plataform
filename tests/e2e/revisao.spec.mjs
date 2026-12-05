@@ -1,0 +1,107 @@
+import { test, expect } from "@playwright/test";
+
+test("revisão, aprovação por outra pessoa, encaminhamento e carteira restrita", async ({
+  page,
+}) => {
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Contratos", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Carregar exemplo fictício" }).click();
+  await expect(
+    page.getByRole("heading", { name: "DataPonte Tecnologia (fictícia)" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Comparar e analisar" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Revisão das alterações" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Análise simulada", { exact: true }),
+  ).toBeVisible();
+  const count = await page.locator("article.diff").count();
+  expect(count).toBeGreaterThan(0);
+  for (let i = 0; i < count; i++) {
+    const item = page.locator("article.diff").nth(i);
+    await item
+      .getByLabel("Justificativa ou instrução")
+      .fill(
+        "Conferi os trechos e a orientação. Encaminhar para aprovação do Jurídico.",
+      );
+    await item.getByRole("button", { name: "Registrar revisão" }).click();
+    await expect(item.locator(".badge")).toHaveText("conferida");
+  }
+  await page
+    .getByRole("button", { name: "Solicitar aprovação da versão 2" })
+    .click();
+  await expect(
+    page.getByText("Aguarde a decisão de um aprovador com alçada."),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Trocar perfil" }).click();
+  await page.getByLabel("Perfil da demonstração").selectOption("marina.castro");
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await page.locator("#contracts button").first().click();
+  await page
+    .getByLabel("Justificativa", { exact: true })
+    .fill("Conferi o documento e a revisão. Aprovo esta versão.");
+  await page
+    .getByRole("button", { name: "Registrar decisão", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Registrar encaminhamento", exact: true }),
+  ).toBeEnabled();
+  await page
+    .getByRole("button", { name: "Registrar encaminhamento", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Registrar encaminhamento", exact: true }),
+  ).toBeDisabled();
+  await page.getByRole("button", { name: "Abrir documento" }).first().click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Fechar" })
+    .click();
+  await page.getByRole("button", { name: "Trocar perfil" }).click();
+  await page.getByLabel("Perfil da demonstração").selectOption("carla.mendes");
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await expect(page.getByText("Nenhum contrato neste filtro.")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "DataPonte Tecnologia (fictícia)" }),
+  ).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("cadastro e upload de arquivo pela interface", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await page.getByRole("button", { name: "Novo", exact: true }).click();
+  await page.getByLabel("Objeto", { exact: true }).fill("Serviços de dados");
+  await page
+    .getByLabel("Contraparte", { exact: true })
+    .fill("Fornecedor de teste");
+  await page.getByLabel("Valor total em reais").fill("1000");
+  await page.getByRole("button", { name: "Cadastrar contrato" }).click();
+  await page.getByText("Anexar nova minuta", { exact: true }).click();
+  await page.locator("input[type=file]").setInputFiles({
+    name: "minuta.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from(
+      "O fornecedor prestará os serviços de dados por doze meses. O pagamento ocorrerá em trinta dias após a nota fiscal.",
+    ),
+  });
+  await page
+    .getByRole("button", { name: "Anexar minuta", exact: true })
+    .click();
+  await expect(
+    page.getByText("Versão 1: minuta.txt", { exact: true }),
+  ).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+});

@@ -1,239 +1,359 @@
-// R² Solutions Group – Tech & Consulting
-// Tela da conferência. Tudo que aparece aqui vem pronto da regra no servidor; a tela só mostra.
 const $ = (id) => document.getElementById(id);
-const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
-// Traços do conjunto Lucide (ISC), embutidos pra não depender de CDN.
-const svg = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
-const ICONE = {
-  LIBERADO: svg('<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>'),
-  PENDENTE: svg('<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>'),
-  RETIDO: svg('<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>'),
-  JA_ENVIADO: svg('<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>'),
-  SEM_ACESSO: svg('<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'),
-  NAO_LOCALIZADO: svg('<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>')
-};
-const MARCA = { conferido: 'Conferido', pendente: 'Pendente', nao_confere: 'Não confere', nao_se_aplica: 'Não se aplica', informativo: 'Informativo' };
-const PAPEL = { sustenta: 'sustenta a liberação', nao_se_aplica: 'não se aplica à versão final', desconsiderado: 'desconsiderado', nao_confere: 'não confere com o cadastro', copia: 'cópia, não vale como aprovação', regra: 'regra aplicada' };
-const GRUPOS = ['Acesso', 'Minuta', 'Aprovação do Jurídico', 'Negócio e contraparte', 'Signatários'];
-
-let perfis = [];
-let ultima = null;
-let atos = [];
-let mostrarTodos = false;
-
-const perfilId = () => $('perfil').value;
-const perfilAtual = () => perfis.find((p) => p.id === perfilId());
-const mostrar = (id, sim) => $(id).classList.toggle('oculto', !sim);
-
-async function api(caminho, opcoes) {
-  const r = await fetch(caminho, opcoes);
-  const corpo = await r.json().catch(() => ({}));
-  if (!r.ok && r.status !== 403 && r.status !== 409) throw new Error(corpo.erro || 'falha');
-  return corpo;
+const esc = (v) =>
+  String(v ?? "").replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
+  );
+const fmt = (v) =>
+  new Intl.DateTimeFormat("pt-BR", {
+    dateStyle: "short",
+    timeStyle: "short",
+  }).format(new Date(v));
+const money = (v) =>
+  Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+let user,
+  config,
+  data = { contratos: [], eventos: [], revisao: 0 },
+  selected,
+  token = "",
+  source;
+const current = () => data.contratos.find((c) => c.id === selected);
+const roles = () => ["revisor", "aprovador"].includes(user.papel);
+async function api(path, body) {
+  const res = await fetch(`/api/${path}`, {
+    method: body ? "POST" : "GET",
+    headers: {
+      "content-type": "application/json",
+      "x-govflex-request": "1",
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  const r = await res.json();
+  if (!res.ok) throw Error(r.erro || "Não foi possível concluir.");
+  return r;
 }
-const post = (caminho, dados) => api(caminho, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(dados) });
-
-async function carregarCabecalho() {
-  const e = await api(`/api/estado?usuarioId=${encodeURIComponent(perfilId() || '')}`);
-  if (!perfis.length) {
-    perfis = e.perfis;
-    $('perfil').innerHTML = perfis.map((p) => `<option value="${esc(p.id)}">${esc(p.nome)} — ${esc(p.area)}</option>`).join('');
-    return carregarCabecalho();
-  }
-  const c = e.contrato;
-  $('cartaoContrato').innerHTML = c
-    ? `<h2>${esc(c.id)} — ${esc(c.objeto)}</h2>
-       <dl>
-         <div><dt>Contratante</dt><dd>${esc(c.contratante)}</dd></div>
-         <div><dt>Contratada</dt><dd>${esc(c.contraparte)}</dd></div>
-         <div><dt>Valor</dt><dd>${esc(c.valor)} (${esc(c.prazo)})</dd></div>
-         <div><dt>Carteira</dt><dd>${esc(c.carteira)}</dd></div>
-         <div><dt>Versão final da minuta</dt><dd>${esc(c.versaoFinal)}</dd></div>
-         <div><dt>Situação</dt><dd>${esc(c.situacao)}</dd></div>
-       </dl>`
-    : `<h2>${esc(e.contratoId)}</h2><p>Seu perfil não tem acesso aos dados deste contrato.</p>`;
-  // o roteiro descreve as versões do contrato, então só aparece pra quem tem acesso
-  mostrar('roteiro', Boolean(c));
-  mostrar('comeco', Boolean(c) && !ultima);
+function notify(text, error = false) {
+  $("feedback").textContent = text;
+  $("feedback").className = `feedback${error ? " error" : ""}`;
+  $("feedback").hidden = false;
 }
-
-async function carregarAtos() {
-  const r = await api(`/api/registro?usuarioId=${encodeURIComponent(perfilId())}`);
-  atos = r.atos;
-  desenharAtos();
-}
-
-function desenharAtos() {
-  const visiveis = mostrarTodos ? atos : atos.slice(0, 10);
-  $('atos').innerHTML = visiveis.length
-    ? visiveis.map((a) => `<li><time>${esc(a.quando)}</time> — ${esc(a.texto)}</li>`).join('')
-    : '<li class="vazio">Nenhum ato registrado para este perfil.</li>';
-  mostrar('verMais', !mostrarTodos && atos.length > 10);
-}
-
-function ocupado(sim) {
-  for (const id of ['teste1', 'teste2', 'conferir']) $(id).disabled = sim;
-  mostrar('espera', sim);
-  if (sim) { mostrar('resultado', false); mostrar('falha', false); mostrar('comeco', false); }
-}
-
-function desenharVerificacoes(c) {
-  $('verificacoes').innerHTML = GRUPOS.map((grupo) => {
-    const itens = c.verificacoes.filter((v) => v.grupo === grupo);
-    if (!itens.length) return '';
-    const pendentes = itens.filter((v) => v.estado === 'pendente' || v.estado === 'nao_confere').length;
-    const conferidas = itens.filter((v) => v.estado === 'conferido').length;
-    const contagem = pendentes
-      ? `${pendentes} ${pendentes === 1 ? 'pendente' : 'pendentes'}`
-      : `${conferidas} de ${itens.length} conferidas`;
-    return `<details class="grupo ${pendentes ? 'tem-pendencia' : ''}" ${pendentes ? 'open' : ''}>
-      <summary><span>${esc(grupo)}</span><span class="contagem">${contagem}</span></summary>
-      <ul>${itens.map((v) => `<li><span class="marca-v ${v.estado}">${MARCA[v.estado]}</span><div><b>${esc(v.nome)}</b><small>${esc(v.detalhe)}</small></div></li>`).join('')}</ul>
-    </details>`;
-  }).join('');
-  $('informativo').textContent = c.informativo || '';
-  mostrar('informativo', Boolean(c.informativo));
-}
-
-function desenharExplicacao(e) {
-  mostrar('blocoExplicacao', Boolean(e));
-  if (!e) return;
-  $('explicacao').innerHTML = e.frases.map((f) => `<li>${esc(f)}</li>`).join('');
-  $('respostaIA').textContent = e.resposta || '';
-  mostrar('respostaIA', Boolean(e.resposta));
-  mostrar('formPergunta', e.disponivel);
-}
-
-function desenhar(c) {
-  ultima = c;
-  const completo = c.verificacoes.length > 0;
-  $('veredito').className = `veredito ${c.veredito}`;
-  $('icone').innerHTML = ICONE[c.veredito] || '';
-  $('selo').textContent = c.selo;
-  $('resumo').textContent = c.resumo;
-  $('carimbo').textContent = [c.carimbo, c.validadeDaLiberacao].filter(Boolean).join(' · ');
-  mostrar('carimbo', Boolean(c.carimbo));
-  $('providencia').textContent = c.providencia ? `Providência: ${c.providencia.charAt(0).toLowerCase()}${c.providencia.slice(1)}` : '';
-  mostrar('providencia', Boolean(c.providencia));
-
-  // o botão só fica ativo quando o envio é possível; senão, o motivo aparece ao lado
-  const podeMostrar = c.veredito === 'LIBERADO' || c.veredito === 'PENDENTE';
-  mostrar('envio', podeMostrar);
-  let motivo = '';
-  if (c.veredito === 'PENDENTE') motivo = 'Envio indisponível enquanto houver pendência.';
-  else if (c.veredito === 'LIBERADO' && !c.usuario.podeEnviar) motivo = 'Seu perfil consulta, mas não envia. O envio cabe ao Jurídico.';
-  $('enviar').disabled = Boolean(motivo);
-  $('motivoEnvio').textContent = motivo;
-
-  mostrar('blocoPendencias', c.pendencias.length > 0);
-  $('pendencias').innerHTML = c.pendencias.map((p) => `<li><p>${esc(p.texto)}</p><p><b>Providência:</b> ${esc(p.providencia.charAt(0).toLowerCase() + p.providencia.slice(1))}</p><p><b>Responsável:</b> ${esc(p.responsavel)}.</p></li>`).join('');
-
-  const comp = c.comparacao;
-  mostrar('blocoMudou', Boolean(comp));
-  if (comp) {
-    $('mudou').innerHTML = comp.aviso
-      ? `<li><p>${esc(comp.aviso)}</p></li>`
-      : comp.blocos.map((b) => `<li>
-          <h3>${esc(b.nome)}</h3>${b.reservada ? '<span class="etiqueta">Cláusula reservada pela aprovadora</span>' : ''}
-          <dl><dt>Versão aprovada (${esc(comp.versaoAprovada)})</dt><dd>${esc(b.aprovado)}</dd>
-              <dt>Versão final (${esc(comp.versaoFinal)})</dt><dd>${esc(b.final)}</dd></dl></li>`).join('');
-  }
-
-  mostrar('blocoVerificacoes', completo);
-  mostrar('blocoDocumentos', completo);
-  mostrar('blocoNaoCobre', completo);
-  if (completo) {
-    desenharVerificacoes(c);
-    $('documentos').innerHTML = c.documentos.map((d) => `<li class="${d.papel}">
-      <b>${esc(d.id)}. ${esc(d.tipo)}</b>
-      <span class="origem">${esc(d.origem)} · ${PAPEL[d.papel] || ''}</span>
-      <p>${esc(d.trecho)}</p>
-      <button class="link" type="button" data-doc="${esc(d.id)}">Abrir documento</button></li>`).join('');
-  }
-  desenharExplicacao(completo ? c.explicacao : null);
-
-  mostrar('resultado', true);
-  $('veredito').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-}
-
-let refazer = null;
-async function conferir(cenario, pergunta) {
-  refazer = () => conferir(cenario, pergunta);
-  if (cenario) {
-    $('teste1').classList.toggle('destaque', cenario !== 1);
-    $('teste2').classList.toggle('destaque', cenario === 1);
-  }
-  ocupado(true);
+async function busy(fn, message = "Salvando…") {
+  const buttons = [...document.querySelectorAll("button")].map((b) => [
+    b,
+    b.disabled,
+  ]);
+  buttons.forEach(([b]) => (b.disabled = true));
+  notify(message);
   try {
-    if (cenario) await post('/api/cenario', { cenario });
-    const c = await post('/api/conferir', { usuarioId: perfilId(), pergunta: pergunta || undefined });
-    ocupado(false);
-    desenhar(c);
-    document.querySelector('.explicacao').open = Boolean(pergunta);
-  } catch {
-    ocupado(false);
-    mostrar('falha', true);
-  }
-  await Promise.all([carregarCabecalho(), carregarAtos()]).catch(() => {});
-}
-
-function abrirConfirmacao() {
-  const c = ultima;
-  const p = perfilAtual();
-  $('corpoEnvio').textContent = `Versão ${c.contrato.versaoFinal} · Código de integridade ${c.contrato.hashSha256.slice(0, 12)}… · Signatários: ${c.signatarios.contratante.join(' e ')} (${c.contrato.contratante}); ${c.signatarios.contraparte.join(' e ')} (${c.contrato.contraparte}) · Forma: ${c.assinatura.plataforma.charAt(0).toLowerCase()}${c.assinatura.plataforma.slice(1)}.`;
-  $('avisoEnvio').textContent = `Envio simulado: nenhum documento sai desta demonstração. O ato fica no registro em nome de ${p.nome} (${p.area}).`;
-  $('janelaEnvio').showModal();
-}
-
-async function confirmarEnvio() {
-  $('confirmarEnvio').disabled = true;
-  try {
-    const r = await post('/api/enviar', { usuarioId: perfilId() });
-    $('janelaEnvio').close();
-    if (r.enviado) return conferir(null);
-    $('motivoEnvio').textContent = r.mensagem;
-    $('enviar').disabled = true;
-    await carregarAtos();
-  } catch {
-    $('janelaEnvio').close();
-    $('motivoEnvio').textContent = 'Não foi possível concluir o envio. Nada foi enviado. Tente novamente.';
+    await fn();
+    notify("Pronto. Os dados estão atualizados.");
+  } catch (e) {
+    notify(e.message, true);
   } finally {
-    $('confirmarEnvio').disabled = false;
+    buttons.forEach(([b, disabled]) => {
+      b.disabled = disabled;
+    });
   }
 }
-
-async function abrirDocumento(id) {
-  let d;
-  try { d = await api(`/api/documento?usuarioId=${encodeURIComponent(perfilId())}&id=${encodeURIComponent(id)}&versao=${encodeURIComponent(ultima?.contrato?.versaoFinal || '')}`); } catch { d = { erro: 'Documento não encontrado.' }; }
-  $('docTitulo').textContent = d.erro ? 'Documento' : d.titulo;
-  $('docMeta').textContent = d.erro ? d.erro : [`Origem: ${d.origem}`, d.hashSha256 ? `Código de integridade (SHA-256): ${d.hashSha256}` : null, `Lido em ${d.lidoEm} (horário de Brasília)`].filter(Boolean).join(' · ');
-  $('docConteudo').textContent = d.erro ? '' : d.conteudo;
-  $('janelaDoc').showModal();
+async function refresh() {
+  data = await api("contratos");
+  renderList();
+  renderCase();
 }
-
-$('teste1').addEventListener('click', () => conferir(1));
-$('teste2').addEventListener('click', () => conferir(2));
-$('conferir').addEventListener('click', () => conferir(null));
-$('tentar').addEventListener('click', () => refazer && refazer());
-$('enviar').addEventListener('click', abrirConfirmacao);
-$('confirmarEnvio').addEventListener('click', confirmarEnvio);
-$('cancelarEnvio').addEventListener('click', () => $('janelaEnvio').close());
-$('fecharDoc').addEventListener('click', () => $('janelaDoc').close());
-$('verMais').addEventListener('click', () => { mostrarTodos = true; desenharAtos(); });
-$('documentos').addEventListener('click', (e) => { const b = e.target.closest('[data-doc]'); if (b) abrirDocumento(b.dataset.doc); });
-$('formPergunta').addEventListener('submit', (e) => {
+async function mutate(action, body = {}) {
+  const c = await api(action, {
+    contratoId: selected,
+    revisao: data.revisao,
+    ...body,
+  });
+  selected = c.id;
+  await refresh();
+}
+function status(c) {
+  if (c.encaminhamentos.some((e) => e.versaoId === c.versoes.at(-1)?.id))
+    return "Encaminhamento registrado";
+  if (c.solicitacoes.some((s) => s.status === "pendente"))
+    return "Aguardando aprovação";
+  if (c.elegibilidade.pode) return "Versão aprovada";
+  if (
+    c.aprovacoes.length &&
+    !c.aprovacoes.some(
+      (a) => a.versaoId === c.versoes.at(-1)?.id && !a.revogadaEm,
+    )
+  )
+    return "Alterado após aprovação";
+  return c.versoes.length ? "Aguardando revisão" : "Sem minuta";
+}
+function renderList() {
+  const query = $("search").value.toLowerCase(),
+    filter = $("filter").value;
+  const list = data.contratos
+    .filter((c) =>
+      (c.objeto + " " + c.contraparte).toLowerCase().includes(query),
+    )
+    .filter(
+      (c) =>
+        filter === "todos" ||
+        (filter === "aprovacao"
+          ? status(c) === "Aguardando aprovação"
+          : filter === "alterado"
+            ? status(c) === "Alterado após aprovação"
+            : status(c) === "Aguardando revisão"),
+    );
+  $("contracts").innerHTML =
+    list
+      .map(
+        (c) =>
+          `<button class="contract ${selected === c.id ? "active" : ""}" data-select="${c.id}">${esc(c.contraparte)}<small>${esc(c.objeto)}</small><small>${esc(status(c))}</small></button>`,
+      )
+      .join("") || '<p class="muted">Nenhum contrato neste filtro.</p>';
+}
+const option = (v, selectedId) =>
+  `<option value="${v.id}" ${selectedId === v.id ? "selected" : ""}>Versão ${v.numero}: ${esc(v.nome)}</option>`;
+const labelTipo = (t) =>
+  ({
+    alteracao: "Texto alterado",
+    inclusao: "Trecho incluído",
+    remocao: "Trecho removido",
+    renumeracao: "Numeração alterada",
+    apresentacao: "Apresentação ou metadados",
+  })[t] || t;
+function renderCase() {
+  const c = current();
+  if (!c) {
+    $("case").innerHTML =
+      '<div class="empty"><h1>Selecione um contrato</h1><p>Abra um contrato da carteira ou cadastre o primeiro.</p></div>';
+    return;
+  }
+  const v = c.versoes.at(-1),
+    p = c.politicas.at(-1),
+    comp = c.comparacoes.at(-1);
+  const ref =
+    c.versoes.find((v) =>
+      c.aprovacoes.some((a) => a.versaoId === v.id && !a.revogadaEm),
+    ) || c.versoes[0];
+  const pending = c.solicitacoes.filter((s) => s.status === "pendente");
+  const stale =
+    comp && (comp.candidataId !== v?.id || comp.politicaId !== p?.id);
+  $("case").innerHTML = `
+  <div class="row"><div><span class="badge">${esc(status(c))}</span><h1>${esc(c.contraparte)}</h1><p>${esc(c.objeto)}</p><p class="muted">${esc(c.carteira)} · ${money(c.valor)}</p></div><button data-export class="secondary">Exportar revisão</button></div>
+  <div class="counts"><span>${c.versoes.length} versões</span><span>${comp?.alteracoes.filter((a) => a.decisao !== "conferida").length || 0} alterações por conferir</span><span>${pending.length} aprovações pendentes</span></div>
+  <section class="panel"><h2>Documentos e versões</h2>
+  <p>Compare a minuta devolvida com a versão aprovada ou com a última minuta enviada. Confira a referência antes de analisar.</p>
+  ${c.versoes.map((d) => `<div class="version"><div class="row"><div><b>Versão ${d.numero}: ${esc(d.nome)}</b><small> · ${fmt(d.data)}</small></div><button class="secondary" data-source="${d.id}">Abrir documento</button></div><p class="hash">SHA-256: ${d.hash}</p>${d.extracao.avisos.map((a) => `<p class="warning">${esc(a)}</p>`).join("")}</div>`).join("") || '<p class="muted">Anexe a primeira minuta.</p>'}
+  <details><summary>Anexar nova minuta</summary><form data-action="anexar"><label>Documento<input name="arquivo" type="file" accept=".pdf,.docx,.txt,.md" required></label><small>PDF com texto, DOCX, TXT ou Markdown. Até 2 MB, 80 páginas e 100 mil caracteres. PDFs escaneados exigem OCR externo. Você preserva o original de cada versão.</small><button>Anexar minuta</button></form></details>
+  ${roles() && c.versoes.length > 1 ? `<form data-action="comparar" class="comparison-form"><div class="grid"><label>Referência<select name="referenciaId">${c.versoes.map((d) => option(d, ref?.id)).join("")}</select></label><label>Minuta para revisão<select name="candidataId">${c.versoes.map((d) => option(d, v.id)).join("")}</select></label></div><button>Comparar e analisar</button><small>A análise usa os trechos e a orientação interna deste contrato. Confira as conclusões antes de decidir.</small></form>` : ""}
+  </section>
+  <section class="panel"><h2>Orientação interna</h2>${p ? `<h3>${esc(p.titulo)}</h3><p class="muted">${esc(p.inicio)} a ${esc(p.fim)} · ${esc(p.autor)}</p><blockquote>${esc(p.texto)}</blockquote>` : "<p>Cadastre a orientação que o revisor deve usar neste contrato.</p>"}
+  ${roles() ? `<details><summary>${p ? "Registrar nova orientação" : "Cadastrar orientação"}</summary><p>Uma nova orientação exige outra comparação e aprovação. Você preserva as decisões anteriores no histórico.</p><form data-action="politica"><label>Título<input name="titulo" maxlength="160" required></label><label>Orientação e condições aplicáveis<textarea name="texto" maxlength="8000" required></textarea></label><div class="grid"><label>Válida desde<input type="date" name="inicio" required></label><label>Válida até<input type="date" name="fim" required></label></div><button>Salvar orientação</button></form></details>` : ""}</section>
+  ${comp ? `<section class="panel"><div class="row"><h2>Revisão das alterações</h2><span class="badge">${comp.execucao.modo === "simulado" ? "Análise simulada" : comp.execucao.modo === "bedrock" ? "IA no Bedrock" : "Comparação textual"}</span></div><p>Referência: versão ${c.versoes.find((x) => x.id === comp.referenciaId)?.numero}. Minuta: versão ${c.versoes.find((x) => x.id === comp.candidataId)?.numero}.</p>${stale ? '<p class="warning">O contrato ou a orientação mudou depois desta comparação. Rode outra análise para revisar a minuta atual.</p>' : ""}${comp.avisos.map((a) => `<p class="warning">${esc(a)}</p>`).join("")}${comp.execucao.mensagem ? `<p class="warning">${esc(comp.execucao.mensagem)}</p>` : ""}${comp.alteracoes.length ? comp.alteracoes.map((a) => renderChange(a, comp, stale)).join("") : "<p>Nenhuma diferença textual nesta comparação.</p>"}<details><summary>Contexto e execução</summary><p class="citation">Execução ${comp.execucao.id} · ${esc(comp.execucao.promptVersao)} · ${esc(comp.execucao.status)}<br>Hash do contexto: ${comp.execucao.contextoHash}</p><p>O agente recebeu trechos desta comparação e a orientação vigente. Ele não tem ferramenta para aprovar ou alterar arquivos.</p>${comp.execucao.fontes.map((f) => `<details><summary>${esc(f.id)} · ${esc(f.local)}</summary><blockquote>${esc(f.texto)}</blockquote></details>`).join("")}</details></section>` : ""}
+  <section class="panel"><h2>Aprovação da versão</h2><p class="${c.elegibilidade.pode ? "success" : "warning"}">${esc(c.elegibilidade.motivo)}</p><p class="muted">A aprovação vale para o arquivo e a orientação registrados. A IA não concede aprovação.</p>
+  ${roles() && v ? `<button data-request="${v.id}">Solicitar aprovação da versão ${v.numero}</button>` : ""}
+  ${pending.map((s) => `<div class="version"><p>Versão ${c.versoes.find((v) => v.id === s.versaoId)?.numero} · Solicitante: ${esc(s.solicitanteId)} · ${fmt(s.data)}</p>${user.papel === "aprovador" ? `<form data-action="aprovar"><input type="hidden" name="solicitacaoId" value="${s.id}"><label>Decisão<select name="decisao"><option value="aprovar">Aprovar esta versão</option><option value="recusar">Solicitar ajuste</option></select></label><label>Justificativa<textarea name="justificativa" maxlength="2000" required></textarea></label><button>Registrar decisão</button></form>` : "<p>Aguarde a decisão de um aprovador com alçada.</p>"}</div>`).join("")}
+  ${c.aprovacoes.map((a) => `<div class="version"><p>Versão ${c.versoes.find((v) => v.id === a.versaoId)?.numero} · ${esc(a.aprovador)} · ${fmt(a.data)}${a.simulado ? " · Aprovação simulada" : ""}${a.revogadaEm ? " · Revogada" : ""}</p><p>${esc(a.justificativa)}</p>${!a.revogadaEm && user.papel === "aprovador" ? `<form data-action="revogar"><input type="hidden" name="aprovacaoId" value="${a.id}"><label>Motivo da revogação<input name="justificativa" maxlength="2000" required></label><button class="secondary">Revogar aprovação</button></form>` : ""}</div>`).join("")}
+  ${roles() && v ? `<button data-send="${v.id}" ${!c.elegibilidade.pode ? "disabled" : ""}>Registrar encaminhamento</button><p class="muted">Este registro não envia o arquivo a um serviço de assinatura.</p>` : ""}</section>
+  <section class="panel"><h2>Histórico do contrato</h2>${data.eventos
+    .filter((e) => e.contratoId === c.id)
+    .map(
+      (e) =>
+        `<div class="log"><b>${esc(eventName(e.tipo))}</b> · ${fmt(e.data)}<br>${esc(e.nome)}${e.decisao ? ` · ${esc(e.decisao)}` : ""}${e.comentario ? `<p>${esc(e.comentario)}</p>` : ""}${e.justificativa ? `<p>${esc(e.justificativa)}</p>` : ""}</div>`,
+    )
+    .join("")}</section>`;
+}
+function eventName(t) {
+  return (
+    {
+      contrato_criado: "Contrato cadastrado",
+      versao_anexada: "Minuta anexada",
+      politica_registrada: "Orientação registrada",
+      comparacao_concluida: "Comparação concluída",
+      alteracao_revisada: "Decisão de revisão",
+      aprovacao_solicitada: "Aprovação solicitada",
+      solicitacao_aprovada: "Versão aprovada",
+      solicitacao_recusada: "Ajuste solicitado",
+      aprovacao_revogada: "Aprovação revogada",
+      encaminhamento_registrado: "Encaminhamento registrado",
+      exemplo_carregado: "Exemplo fictício carregado",
+    }[t] || t
+  );
+}
+function renderChange(a, comp, stale) {
+  const finding = comp.execucao.achados?.find((f) => f.alteracaoId === a.id);
+  return `<article class="diff"><header><b>${a.id} · ${esc(labelTipo(a.tipo))}</b>${a.decisao ? ` <span class="badge">${esc(a.decisao)}</span>` : ""}</header><div class="grid"><div class="before"><b>Referência</b><small> · ${esc(a.antes?.local || "Sem trecho")}</small><pre>${esc(a.antes?.texto || "Trecho ausente na referência.")}</pre></div><div class="after"><b>Minuta para revisão</b><small> · ${esc(a.depois?.local || "Sem trecho")}</small><pre>${esc(a.depois?.texto || "Trecho ausente na nova minuta.")}</pre></div></div>${finding ? `<div class="analysis"><h3>Análise para conferência</h3><p>${esc(finding.explicacao)}</p><p>${esc(finding.proposta)}</p>${finding.citacoes.map((c) => `<details><summary>Ver trecho: ${esc(c.fonteId)}</summary><blockquote>${esc(c.trecho)}</blockquote></details>`).join("")}</div>` : ""}<div class="review">${a.comentario ? `<p>${esc(a.revisadoPor)}: ${esc(a.comentario)}<br>Responsável: ${esc(a.responsavel)}</p>` : ""}${roles() && !stale ? `<form data-action="revisar"><input type="hidden" name="comparacaoId" value="${comp.id}"><input type="hidden" name="alteracaoId" value="${a.id}"><div class="grid"><label>Decisão<select name="decisao"><option value="conferida">Conferi o trecho</option><option value="ajustar">Solicitar ajuste</option><option value="encaminhar">Encaminhar para análise</option></select></label><label>Responsável<input name="responsavel" value="${esc(a.responsavel || user.nome)}" maxlength="200" required></label></div><label>Justificativa ou instrução<textarea name="comentario" maxlength="2000" required>${esc(a.comentario)}</textarea></label><button>Registrar revisão</button></form>` : ""}</div></article>`;
+}
+function download(name, bytes, type) {
+  const url = URL.createObjectURL(new Blob([bytes], { type }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function exportReport() {
+  const c = current();
+  const report = {
+    contrato: c,
+    eventos: data.eventos.filter((e) => e.contratoId === c.id),
+    exportadoEm: new Date().toISOString(),
+    observacao:
+      "Análise assistida. Consulte as decisões humanas e os documentos originais.",
+  };
+  download(
+    `revisao-${c.id}.json`,
+    JSON.stringify(report, null, 2),
+    "application/json",
+  );
+}
+async function openSource(vid) {
+  source = await api(`documento?contratoId=${selected}&versaoId=${vid}`);
+  $("sourceTitle").textContent = source.nome;
+  $("sourceMeta").textContent = `SHA-256: ${source.hash}`;
+  $("sourceText").innerHTML = source.segmentos
+    .map((s) => `<h3>${esc(s.local)}</h3><pre>${esc(s.texto)}</pre>`)
+    .join("");
+  $("sourceDialog").showModal();
+}
+$("downloadSource").onclick = () =>
+  download(
+    source.nome,
+    Uint8Array.from(atob(source.base64), (c) => c.charCodeAt(0)),
+    "application/octet-stream",
+  );
+$("contracts").onclick = (e) => {
+  const b = e.target.closest("[data-select]");
+  if (b) {
+    selected = b.dataset.select;
+    renderList();
+    renderCase();
+  }
+};
+$("search").oninput = renderList;
+$("filter").onchange = renderList;
+$("refresh").onclick = () => busy(refresh, "Atualizando carteira…");
+$("newContract").onclick = () => $("createDialog").showModal();
+$("loadExample").onclick = () =>
+  busy(async () => {
+    const c = await api("exemplo", {});
+    selected = c.id;
+    await refresh();
+  }, "Carregando documentos fictícios…");
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-close]");
+  if (b) $(b.dataset.close).close();
+});
+$("createForm").onsubmit = (e) => {
   e.preventDefault();
-  const texto = $('pergunta').value.trim();
-  if (texto) conferir(null, texto);
-});
-// trocar de perfil limpa o resultado: nada do perfil anterior fica na tela
-$('perfil').addEventListener('change', async () => {
-  ultima = null;
-  mostrar('resultado', false);
-  mostrar('falha', false);
-  mostrarTodos = false;
-  await Promise.all([carregarCabecalho(), carregarAtos()]);
-});
-
-carregarCabecalho().then(carregarAtos).catch(() => mostrar('falha', true));
+  busy(async () => {
+    const c = await api("criar", Object.fromEntries(new FormData(e.target)));
+    selected = c.id;
+    $("createDialog").close();
+    e.target.reset();
+    await refresh();
+  });
+};
+$("case").onclick = (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.dataset.source)
+    busy(() => openSource(b.dataset.source), "Abrindo documento…");
+  if (b.hasAttribute("data-export")) exportReport();
+  if (b.dataset.request)
+    busy(() => mutate("solicitar", { versaoId: b.dataset.request }));
+  if (b.dataset.send)
+    busy(() => mutate("encaminhar", { versaoId: b.dataset.send }));
+};
+$("case").onsubmit = (e) => {
+  const f = e.target;
+  if (!f.dataset.action) return;
+  e.preventDefault();
+  busy(
+    async () => {
+      const body = Object.fromEntries(new FormData(f));
+      if (f.dataset.action === "anexar") {
+        const file = body.arquivo;
+        if (!file || file.size > 2 * 1024 * 1024)
+          throw Error("Selecione um arquivo de até 2 MB.");
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        let raw = "";
+        for (let i = 0; i < bytes.length; i += 8192)
+          raw += String.fromCharCode(...bytes.subarray(i, i + 8192));
+        delete body.arquivo;
+        body.nome = file.name;
+        body.base64 = btoa(raw);
+      }
+      await mutate(f.dataset.action, body);
+    },
+    f.dataset.action === "comparar"
+      ? "Comparando os documentos e consultando a IA…"
+      : "Salvando…",
+  );
+};
+async function enter() {
+  user = await api("eu");
+  $("login").hidden = true;
+  $("workspace").hidden = false;
+  $("identity").innerHTML =
+    `<span>${esc(user.nome)} · ${esc(user.papel)}</span>${config.demo ? '<button id="switchProfile" class="secondary">Trocar perfil</button>' : ""}`;
+  if (config.demo)
+    $("switchProfile").onclick = () => {
+      selected = null;
+      source = null;
+      data = { contratos: [], eventos: [], revisao: 0 };
+      $("sourceText").textContent = "";
+      $("sourceMeta").textContent = "";
+      renderCase();
+      $("workspace").hidden = true;
+      $("login").hidden = false;
+    };
+  $("wallet").innerHTML = user.carteiras
+    .map((c) => `<option>${esc(c)}</option>`)
+    .join("");
+  $("loadExample").hidden = !config.demo;
+  $("legacy").hidden = !config.demo;
+  await refresh();
+}
+$("sessionForm").onsubmit = (e) => {
+  e.preventDefault();
+  busy(async () => {
+    await api("sessao", { perfil: $("profile").value });
+    await enter();
+  }, "Entrando na demonstração…");
+};
+$("corporateForm").onsubmit = (e) => {
+  e.preventDefault();
+  token = $("accessToken").value;
+  $("accessToken").value = "";
+  busy(enter, "Validando acesso…");
+};
+async function boot() {
+  try {
+    config = await api("config");
+    $("notice").hidden = false;
+    $("notice").textContent = config.demo
+      ? `Demonstração com dados fictícios e perfis simulados. ${config.iaSimulada ? "A análise da IA também está simulada." : "A análise usa o modelo configurado no Bedrock."}`
+      : "Piloto corporativo. Use documentos autorizados para esta organização.";
+    $("sessionForm").hidden = !config.demo;
+    $("corporateForm").hidden = config.demo;
+    $("loginText").textContent = config.demo
+      ? "Escolha quem fará a revisão. O perfil define a carteira e as ações disponíveis."
+      : "Entre com a identidade da sua organização.";
+    $("profile").innerHTML = config.perfis
+      .map(
+        (p) =>
+          `<option value="${p.id}">${esc(p.nome)} · ${esc(p.papel)}</option>`,
+      )
+      .join("");
+    try {
+      await enter();
+    } catch {
+      $("login").hidden = false;
+    }
+  } catch (e) {
+    notify(e.message, true);
+  }
+}
+boot();

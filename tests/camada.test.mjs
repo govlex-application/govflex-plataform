@@ -5,7 +5,7 @@ import { fontesEmMemoria, aplicarCenario, CHAVE_REGISTRO } from '../backend/src/
 import { trilhaEmMemoria } from '../backend/src/trilha.mjs';
 import { conferirContrato, paraIA, lerTrecho } from '../backend/src/camada.mjs';
 import { conferirComExplicacao, EXPLICACAO_INDISPONIVEL } from '../backend/src/agente.mjs';
-import { handler, configurar } from '../backend/src/handler.mjs';
+import { handler, configurar } from '../backend/src/demo.mjs';
 
 const DIR = new URL('../fontes', import.meta.url).pathname;
 const AGORA = new Date('2026-12-05T17:00:00-03:00');

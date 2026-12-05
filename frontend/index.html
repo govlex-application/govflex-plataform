@@ -1,146 +1,119 @@
 <!doctype html>
-<!-- R² Solutions Group – Tech & Consulting -->
 <html lang="pt-BR">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#CFDDEB" />
-  <link rel="icon" href="consulta/govlex-logo.svg" type="image/svg+xml" />
-  <title>GovLex: este contrato pode ser enviado para assinatura?</title>
-  <link rel="stylesheet" href="estilo.css" />
-</head>
-<body>
-  <header class="barra">
-    <img class="logo" src="consulta/govlex-logo.svg" alt="GovLex" width="173" height="48" />
-    <label class="quem">Consultando como
-      <select id="perfil"></select>
-    </label>
-  </header>
-  <p class="faixa">Demonstração com dados fictícios. Não há login: o perfil é escolhido acima e os atos ficam registrados em nome dele, sem valor de prova de autoria.</p>
-
-  <main>
-    <section class="abertura">
-      <div>
-        <h1>Este contrato pode ser enviado para assinatura?</h1>
-        <p class="sub">O GovLex confere se as condições de envio da política POL-JUR-007 estão cumpridas para a versão final da minuta. Não é parecer jurídico e não substitui a aprovação do Jurídico.</p>
-      </div>
-      <aside class="qr" aria-label="Abrir no celular">
-        <img src="qr.svg" alt="QR code para abrir esta página no celular" width="132" height="132" />
-        <p>Aponte a câmera do celular para abrir esta página.</p>
-      </aside>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#171a2b" />
+    <title>GovFlex | Revisão de contratos</title>
+    <link rel="stylesheet" href="workspace.css" />
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="/">GovFlex<span>Revisão de contratos</span></a>
+      <div id="identity"></div>
+    </header>
+    <div id="notice" class="notice" hidden></div>
+    <div
+      id="feedback"
+      class="feedback"
+      role="status"
+      aria-live="polite"
+      hidden
+    ></div>
+    <section id="login" class="login" hidden>
+      <h1>Entre na sua carteira</h1>
+      <p id="loginText"></p>
+      <form id="sessionForm">
+        <label>Perfil da demonstração<select id="profile"></select></label
+        ><button>Entrar</button>
+      </form>
+      <form id="corporateForm" hidden>
+        <label
+          >Token de acesso corporativo<input
+            id="accessToken"
+            type="password"
+            autocomplete="off"
+            required
+        /></label>
+        <p>
+          Use o token emitido pelo provedor da organização. O navegador mantém o
+          token apenas nesta sessão da página.
+        </p>
+        <button>Entrar</button>
+      </form>
     </section>
-
-    <section id="cartaoContrato" class="cartao" aria-label="Contrato"></section>
-
-    <section id="roteiro" class="roteiro" aria-labelledby="tRoteiro">
-      <h2 id="tRoteiro">Roteiro da demonstração</h2>
-      <p class="nota">Dois testes sobre o mesmo contrato. Cada teste reinicia o cenário.</p>
-      <div class="testes">
-        <button id="teste1" class="teste destaque" type="button"><b>Teste 1</b><span>Versão final v3, aprovada pelo Jurídico</span></button>
-        <button id="teste2" class="teste" type="button"><b>Teste 2</b><span>A versão final passa a ser a v4; a aprovação do Jurídico continua sendo da v3</span></button>
-      </div>
-    </section>
-
-    <div class="trabalho">
-      <button id="conferir" type="button">Conferir agora</button>
-      <p id="comeco" class="nota">Comece pelo Teste 1. Depois rode o Teste 2 e veja a resposta mudar quando a minuta muda.</p>
-    </div>
-
-    <section id="espera" class="espera oculto" role="status">
-      <p class="espera-texto">Conferindo as condições de envio…</p>
-      <div class="barra-espera" aria-hidden="true"><span></span></div>
-      <p class="nota">Costuma levar de 6 a 10 segundos.</p>
-    </section>
-
-    <section id="falha" class="espera erro oculto" role="alert">
-      <p class="espera-texto">Não foi possível concluir a conferência. Nada foi enviado. Tente novamente.</p>
-      <button id="tentar" type="button">Tentar novamente</button>
-    </section>
-
-    <div id="resultado" class="oculto">
-      <section id="veredito" class="veredito" aria-live="polite">
-        <p class="selo"><span id="icone" class="icone" aria-hidden="true"></span><span id="selo"></span></p>
-        <p id="resumo" class="resumo"></p>
-        <p id="carimbo" class="carimbo"></p>
-        <p id="providencia" class="providencia"></p>
-        <div id="envio" class="envio">
-          <button id="enviar" type="button">Enviar para assinatura</button>
-          <p id="motivoEnvio"></p>
+    <div id="workspace" class="workspace" hidden>
+      <aside class="sidebar">
+        <div class="row">
+          <h2>Contratos</h2>
+          <button id="newContract" class="secondary">Novo</button>
         </div>
-      </section>
-
-      <section id="blocoPendencias" aria-labelledby="tPend">
-        <h2 id="tPend">Pendências</h2>
-        <ol id="pendencias" class="pendencias"></ol>
-      </section>
-
-      <section id="blocoMudou" aria-labelledby="tMudou">
-        <h2 id="tMudou">O que mudou desde a aprovação do Jurídico</h2>
-        <ul id="mudou" class="mudou"></ul>
-      </section>
-
-      <section id="blocoVerificacoes" aria-labelledby="tVer">
-        <h2 id="tVer">Verificações realizadas</h2>
-        <div id="verificacoes" class="grupos"></div>
-        <p id="informativo" class="informativo"></p>
-      </section>
-
-      <section id="blocoDocumentos" aria-labelledby="tDocs">
-        <h2 id="tDocs">Documentos que sustentam a resposta</h2>
-        <ul id="documentos" class="documentos"></ul>
-      </section>
-
-      <section id="blocoExplicacao" aria-labelledby="tExp">
-        <details class="explicacao">
-          <summary id="tExp">Explicação em linguagem simples</summary>
-          <p class="nota">Texto gerado por IA a partir das verificações acima. Não altera o resultado e não é orientação jurídica.</p>
-          <ul id="explicacao"></ul>
-          <p id="respostaIA" class="resposta-ia"></p>
-          <form id="formPergunta" class="pergunta">
-            <label for="pergunta">Pergunte sobre esta conferência</label>
-            <div class="pergunta-linha">
-              <input id="pergunta" maxlength="300" autocomplete="off" />
-              <button type="submit">Perguntar</button>
-            </div>
-          </form>
-        </details>
-      </section>
-
-      <section id="blocoNaoCobre" aria-labelledby="tNao">
-        <h2 id="tNao">O que esta conferência não cobre</h2>
-        <p class="limite">Não avalia o conteúdo jurídico das cláusulas, não verifica a autenticidade de e-mails e não substitui a aprovação do Jurídico nem a conferência dos documentos societários originais.</p>
-      </section>
+        <label
+          >Buscar<input
+            id="search"
+            type="search"
+            placeholder="Contraparte ou objeto"
+        /></label>
+        <label
+          >Exibir<select id="filter">
+            <option value="todos">Todos os contratos</option>
+            <option value="revisao">Aguardando revisão</option>
+            <option value="aprovacao">Aguardando aprovação</option>
+            <option value="alterado">Alterados após aprovação</option>
+          </select></label
+        >
+        <div id="contracts"></div>
+        <button id="loadExample" class="secondary" hidden>
+          Carregar exemplo fictício
+        </button>
+        <a id="legacy" href="demo.html" hidden
+          >Ver os testes da primeira demo</a
+        >
+        <button id="refresh" class="secondary">Atualizar carteira</button>
+      </aside>
+      <main id="case">
+        <div class="empty">
+          <h1>Selecione um contrato</h1>
+          <p>Abra um contrato da carteira ou cadastre o primeiro.</p>
+        </div>
+      </main>
     </div>
-
-    <section aria-labelledby="tAtos">
-      <h2 id="tAtos">Registro de atos</h2>
-      <p class="nota">Nesta demonstração a identidade é escolhida no seletor. O registro mostra o funcionamento, não prova quem praticou o ato.</p>
-      <ol id="atos" class="atos"></ol>
-      <button id="verMais" class="link oculto" type="button">Ver mais</button>
-    </section>
-  </main>
-
-  <dialog id="janelaEnvio" aria-labelledby="tEnvio">
-    <h2 id="tEnvio">Confirmar envio para assinatura</h2>
-    <p id="corpoEnvio"></p>
-    <p id="avisoEnvio" class="nota"></p>
-    <div class="botoes">
-      <button id="confirmarEnvio" type="button">Confirmar envio</button>
-      <button id="cancelarEnvio" class="secundario" type="button">Cancelar</button>
-    </div>
-  </dialog>
-
-  <dialog id="janelaDoc" aria-labelledby="docTitulo">
-    <h2 id="docTitulo"></h2>
-    <p id="docMeta" class="nota"></p>
-    <pre id="docConteudo"></pre>
-    <div class="botoes"><button id="fecharDoc" type="button">Fechar</button></div>
-  </dialog>
-
-  <footer>
-    <p>Dados fictícios. Nimbus Varejo, DataPonte e as pessoas citadas não existem.</p>
-    <p>R² Solutions Group – Tech &amp; Consulting</p>
-  </footer>
-  <script type="module" src="app.js"></script>
-</body>
+    <dialog id="createDialog">
+      <form id="createForm">
+        <div class="row">
+          <h2>Novo contrato</h2>
+          <button type="button" data-close="createDialog" class="secondary">
+            Fechar
+          </button>
+        </div>
+        <label>Objeto<input name="objeto" maxlength="500" required /></label
+        ><label
+          >Contraparte<input
+            name="contraparte"
+            maxlength="200"
+            required /></label
+        ><label>Carteira<select name="carteira" id="wallet"></select></label
+        ><label
+          >Valor total em reais<input
+            name="valor"
+            type="number"
+            min="0"
+            max="1000000000000"
+            step="0.01"
+            required /></label
+        ><button>Cadastrar contrato</button>
+      </form>
+    </dialog>
+    <dialog id="sourceDialog">
+      <div class="row">
+        <h2 id="sourceTitle">Documento</h2>
+        <button data-close="sourceDialog" class="secondary">Fechar</button>
+      </div>
+      <p id="sourceMeta"></p>
+      <button id="downloadSource" class="secondary">Baixar original</button>
+      <div id="sourceText"></div>
+    </dialog>
+    <footer>GovFlex · R² Solutions Group</footer>
+    <script src="app.js" type="module"></script>
+  </body>
 </html>

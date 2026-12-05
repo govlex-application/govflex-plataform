@@ -86,8 +86,13 @@ export async function fontesS3(bucket) {
       }
     },
     async listar(prefixo) {
-      const r = await s3.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: prefixo }));
-      return (r.Contents || []).map((o) => o.Key).sort();
+      const keys = []; let token;
+      do {
+        const r = await s3.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: prefixo, ContinuationToken: token }));
+        keys.push(...(r.Contents || []).map(o => o.Key));
+        token = r.IsTruncated ? r.NextContinuationToken : undefined;
+      } while (token);
+      return keys.sort();
     },
     async escrever(chave, conteudo) {
       const r = await s3.send(new PutObjectCommand({

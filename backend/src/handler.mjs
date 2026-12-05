@@ -1,166 +1,149 @@
-// R² Solutions Group – Tech & Consulting
-// Entrada da API (Lambda Function URL atrás do CloudFront, ou servidor local).
-import { fontesS3, fontesEmMemoria, aplicarCenario, CHAVE_REGISTRO } from './fontes.mjs';
-import { trilhaDynamo, trilhaEmMemoria } from './trilha.mjs';
-import { conferirContrato, dataHoraBR, SELOS } from './camada.mjs';
-import { conferirComExplicacao } from './agente.mjs';
+import {
+  autenticar,
+  iniciarDemo,
+  perfis,
+  modoDemo,
+  checarOrigem,
+  erro,
+} from "./auth.mjs";
+import { disco, s3 } from "./repositorio.mjs";
+import { operar, carregarExemplo } from "./workspace.mjs";
+import { handler as demoHandler } from "./demo.mjs";
 
-const CONTRATO_DEMO = 'CTR-2026-0147';
-let deps = null;
-
-export function configurar(novas) { deps = novas; }
-
-async function dependencias() {
-  if (deps) return deps;
-  deps = {
-    fontes: process.env.FONTES_BUCKET ? await fontesS3(process.env.FONTES_BUCKET) : fontesEmMemoria(new URL('../../fontes', import.meta.url).pathname),
-    trilha: process.env.TRILHA_TABLE ? await trilhaDynamo(process.env.TRILHA_TABLE) : trilhaEmMemoria()
-  };
-  return deps;
+let repo;
+export function configurarRepositorio(value) {
+  repo = value;
 }
-
-const resposta = (status, corpo) => ({
-  statusCode: status,
-  headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
-  body: JSON.stringify(corpo)
+const resposta = (statusCode, data, cookies) => ({
+  statusCode,
+  headers: {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "same-origin",
+  },
+  ...(cookies ? { cookies } : {}),
+  body: JSON.stringify(data),
 });
-
-function lerCorpo(evento) {
-  if (!evento.body) return {};
-  const texto = evento.isBase64Encoded ? Buffer.from(evento.body, 'base64').toString('utf8') : evento.body;
-  try {
-    const corpo = JSON.parse(texto);
-    return corpo && typeof corpo === 'object' && !Array.isArray(corpo) ? corpo : {};
-  } catch { return {}; }
+const limits = new Map();
+function limitar(user, expensive) {
+  const key = user.organizacao + ":" + user.id;
+  const slot = Math.floor(Date.now() / 60000);
+  const entry = limits.get(key) || { slot, count: 0 };
+  if (entry.slot !== slot) Object.assign(entry, { slot, count: 0 });
+  entry.count += expensive ? 10 : 1;
+  limits.set(key, entry);
+  if (limits.size > 5000) limits.clear();
+  if (entry.count > 100)
+    throw erro(
+      429,
+      "Limite de operações por minuto. Aguarde antes de tentar novamente.",
+    );
 }
-
-const nomeDe = (u) => (u ? `${u.nome} (${u.area})` : 'Perfil desconhecido');
-const temAcesso = (c) => c.veredito !== 'SEM_ACESSO' && c.veredito !== 'NAO_LOCALIZADO';
-
-// o que vai para a tela: sem chaves internas das fontes
-function paraTela(c) {
-  const { fontesConsultadas, envio, ...resto } = c;
-  return { ...resto, documentos: c.documentos.map(({ chave, ...d }) => d) };
-}
-
-export async function handler(evento) {
-  const { fontes, trilha, chamarModelo, relogio } = await dependencias();
-  const agora = relogio ? relogio() : new Date();
-  const metodo = evento.requestContext?.http?.method || 'GET';
-  const caminho = (evento.rawPath || '/').replace(/\/+$/, '');
-  const query = evento.queryStringParameters || {};
-  const corpo = lerCorpo(evento);
-  const usuarioId = String(corpo.usuarioId || query.usuarioId || '');
-  const contratoId = CONTRATO_DEMO;
-
+export async function handler(input) {
+  const event = {
+    ...input,
+    headers: Object.fromEntries(
+      Object.entries(input.headers || {}).map(([k, v]) => [k.toLowerCase(), v]),
+    ),
+  };
+  const method = event.requestContext?.http?.method || "GET";
+  const path = (event.rawPath || "").replace(/\/+$/, "");
   try {
-    if (metodo === 'GET' && caminho === '/api/estado') {
-      const perfis = JSON.parse((await fontes.ler('acesso/usuarios.json')).conteudo).usuarios.map(({ id, nome, area }) => ({ id, nome, area }));
-      const c = await conferirContrato({ fontes, usuarioId, contratoId, agora });
-      // perfil sem acesso recebe só a lista de perfis e o número do contrato
-      return resposta(200, { perfis, contratoId, contrato: temAcesso(c) ? c.contrato : null });
-    }
-
-    // troca, de uma vez, todas as fontes que variam com o cenário e reinicia o envio
-    if (metodo === 'POST' && caminho === '/api/cenario') {
-      const n = Number(corpo.cenario) === 2 ? 2 : 1;
-      await aplicarCenario(fontes, n);
-      await trilha.registrar({ tipo: 'cenario', contratoId, texto: `Cenário da demonstração alterado: Teste ${n}.` });
-      return resposta(200, { ok: true, cenario: n });
-    }
-
-    if (metodo === 'POST' && caminho === '/api/conferir') {
-      const pergunta = corpo.pergunta ? String(corpo.pergunta).slice(0, 300) : null;
-      const inicio = Date.now();
-      const r = await conferirComExplicacao({ fontes, usuarioId, contratoId, pergunta, chamarModelo, agora });
-      const c = r.conferencia;
-      const acesso = temAcesso(c);
-      await trilha.registrar({
-        tipo: 'conferencia', usuarioId, contratoId, veredito: c.veredito,
-        texto: acesso ? `${nomeDe(c.usuario)} conferiu o contrato ${contratoId}, versão ${c.contrato.versaoFinal}. Resultado: ${c.selo}.` : `${nomeDe(c.usuario)} consultou o contrato ${contratoId}. Resultado: ${SELOS.SEM_ACESSO}.`,
-        textoSemAcesso: `${nomeDe(c.usuario)} consultou o contrato ${contratoId}. Resultado: ${SELOS.SEM_ACESSO}.`,
-        restrito: !acesso,
-        pendencias: c.pendencias.map((p) => p.codigo),
-        verificacoes: c.verificacoes.map(({ id, estado }) => ({ id, estado })),
-        fontes: c.fontesConsultadas, modelo: r.modelo, duracaoMs: Date.now() - inicio
-      });
-      if (r.descarte) await trilha.registrar({ tipo: 'ia', usuarioId, contratoId, texto: `Explicação da IA descartada: ${r.descarte}.` });
-      return resposta(200, { ...paraTela(c), explicacao: r.explicacao });
-    }
-
-    // envio para assinatura: a conferência roda de novo aqui, não confia no que a tela mostrou
-    if (metodo === 'POST' && caminho === '/api/enviar') {
-      const c = await conferirContrato({ fontes, usuarioId, contratoId, agora });
-      const quem = nomeDe(c.usuario);
-      let recusa = null;
-      if (c.veredito === 'SEM_ACESSO') recusa = `${quem} não tem acesso à carteira deste contrato.`;
-      else if (c.veredito === 'NAO_LOCALIZADO') recusa = c.resumo;
-      else if (c.veredito === 'RETIDO') recusa = 'O arquivo não confere com o cadastro.';
-      else if (c.veredito === 'JA_ENVIADO') recusa = `O contrato já foi enviado para assinatura em ${dataHoraBR(c.envio.enviadoEm)} por ${c.envio.enviadoPor.nome}.`;
-      else if (c.veredito === 'PENDENTE') recusa = `A versão ${c.contrato.versaoFinal} tem pendência: ${c.pendencias[0].texto}`;
-      else if (!c.usuario.podeEnviar) recusa = `${quem} consulta, mas não envia. O envio cabe ao Jurídico.`;
-
-      if (recusa) {
-        await trilha.registrar({ tipo: 'recusa', usuarioId, contratoId, restrito: !temAcesso(c), texto: `Envio recusado a ${quem}: ${recusa}`, textoSemAcesso: `Envio recusado a ${quem}: ${recusa}` });
-        return resposta(403, { enviado: false, mensagem: `Envio recusado. ${recusa}` });
+    if (!["GET", "POST"].includes(method))
+      throw erro(405, "Método não permitido.");
+    if (method === "POST") checarOrigem(event);
+    let body = {};
+    if (event.body) {
+      if (event.body.length > 3000000)
+        throw erro(413, "Requisição maior que o limite de upload.");
+      try {
+        body = JSON.parse(
+          event.isBase64Encoded
+            ? Buffer.from(event.body, "base64").toString("utf8")
+            : event.body,
+        );
+      } catch {
+        throw erro(400, "Envie um JSON válido.");
       }
-
-      // o registro de envio amarra arquivo, aprovações, política e signatários
-      const atual = await fontes.ler(CHAVE_REGISTRO(contratoId));
-      const cadastro = JSON.parse(atual.conteudo);
-      // se o cadastro mudou entre a conferência e a gravação, o envio não vale
-      const versaoAtual = cadastro.versoes.find((v) => v.versao === cadastro.versaoFinal);
-      if (cadastro.versaoFinal !== c.contrato.versaoFinal || versaoAtual?.hashSha256 !== c.contrato.hashSha256 || cadastro.statusAssinatura === 'enviado') {
-        const motivo = 'O cadastro do contrato mudou durante o envio. Confira de novo.';
-        await trilha.registrar({ tipo: 'recusa', usuarioId, contratoId, texto: `Envio recusado a ${quem}: ${motivo}` });
-        return resposta(409, { enviado: false, mensagem: `Envio recusado. ${motivo}` });
-      }
-      const enviadoEm = agora.toISOString();
-      cadastro.statusAssinatura = 'enviado';
-      cadastro.envio = {
-        enviadoPor: { id: c.usuario.id, nome: c.usuario.nome, area: c.usuario.area }, enviadoEm,
-        versao: c.contrato.versaoFinal, hashSha256: c.contrato.hashSha256,
-        ...c.referencias, signatarios: c.signatarios, simulado: true
-      };
-      const gravado = await fontes.escrever(CHAVE_REGISTRO(contratoId), `${JSON.stringify(cadastro, null, 2)}\n`);
-      await trilha.registrar({
-        tipo: 'envio', usuarioId, contratoId, envio: cadastro.envio, fonte: gravado,
-        texto: `${quem} enviou a versão ${c.contrato.versaoFinal} para assinatura (envio simulado). Aprovação ${c.referencias.aprovacaoJuridica}.`
-      });
-      return resposta(200, { enviado: true, mensagem: `Envio registrado em ${dataHoraBR(enviadoEm)}. Envio simulado.` });
+      if (!body || Array.isArray(body) || typeof body !== "object")
+        throw erro(400, "Corpo inválido.");
     }
-
-    // registro de atos: quem não tem acesso vê só os próprios atos, sem dado do contrato
-    if (metodo === 'GET' && caminho === '/api/registro') {
-      const c = await conferirContrato({ fontes, usuarioId, contratoId, agora });
-      const acesso = temAcesso(c);
-      const eventos = (await trilha.listar(300))
-        .filter((e) => e.texto && (acesso || e.usuarioId === usuarioId))
-        .filter((e) => acesso || e.restrito)
-        .map((e) => ({ id: e.id, quando: `${dataHoraBR(e.registradoEm)}`, texto: acesso ? e.texto : e.textoSemAcesso }));
-      return resposta(200, { atos: usuarioId && c.usuario ? eventos : [] });
-    }
-
-    // só abre documento listado na conferência do contrato, para quem tem acesso
-    if (metodo === 'GET' && caminho === '/api/documento') {
-      const c = await conferirContrato({ fontes, usuarioId, contratoId, agora });
-      if (!temAcesso(c)) return resposta(403, { erro: 'Documento não disponível para o seu perfil.' });
-      // o documento tem que ser o da conferência que está na tela, não o de um cenário trocado depois
-      if (query.versao && query.versao !== c.contrato.versaoFinal) {
-        return resposta(409, { erro: 'O contrato mudou desde esta conferência. Confira de novo antes de abrir o documento.' });
-      }
-      const doc = c.documentos.find((d) => d.id === String(query.id || ''));
-      const fonte = doc ? await fontes.ler(doc.chave) : null;
-      if (!fonte) return resposta(404, { erro: 'Documento não encontrado.' });
+    if (path === "/api/config" && method === "GET")
       return resposta(200, {
-        titulo: doc.tipo, origem: doc.origem, hashSha256: doc.hashSha256 || null,
-        lidoEm: dataHoraBR(new Date().toISOString()), conteudo: fonte.conteudo
+        demo: modoDemo(),
+        perfis: modoDemo() ? perfis : [],
+        iaSimulada: modoDemo() && process.env.IA_SIMULADA === "true",
+        limites: { arquivoMB: 2, paginas: 80, caracteres: 100000 },
+      });
+    if (path === "/api/sessao" && method === "POST") {
+      const token = iniciarDemo(body.perfil);
+      const secure =
+        event.headers["x-forwarded-proto"] === "https" ||
+        Boolean(event.requestContext?.domainName);
+      return resposta(200, { ok: true }, [
+        `govflex_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=14400${secure ? "; Secure" : ""}`,
+      ]);
+    }
+    const user = await autenticar(event);
+    limitar(user, path.endsWith("/comparar"));
+    if (path === "/api/eu" && method === "GET") return resposta(200, user);
+    if (path.startsWith("/api/demo/")) {
+      if (!modoDemo()) throw erro(404, "Demonstração desativada.");
+      // A identidade da demo também vem da sessão. O acesso por perfil é conferido em demo.mjs.
+      const query = {
+        ...(event.queryStringParameters || {}),
+        usuarioId: user.id,
+      };
+      return demoHandler({
+        ...event,
+        rawPath: path.replace("/api/demo/", "/api/"),
+        queryStringParameters: query,
+        body: JSON.stringify({ ...body, usuarioId: user.id }),
+        isBase64Encoded: false,
       });
     }
-
-    return resposta(404, { erro: 'Rota não encontrada.' });
-  } catch (erro) {
-    console.error(erro);
-    return resposta(500, { erro: 'Não foi possível concluir a conferência. Nada foi enviado. Tente novamente.' });
+    repo ||= process.env.FONTES_BUCKET
+      ? await s3(process.env.FONTES_BUCKET)
+      : disco(
+          process.env.DATA_DIR ||
+            new URL("../../.data", import.meta.url).pathname,
+        );
+    if (path === "/api/exemplo" && method === "POST")
+      return resposta(201, await carregarExemplo(repo, user));
+    if (path === "/api/contratos" && method === "GET")
+      return resposta(
+        200,
+        await operar({ repo, user, acao: "listar", body: {} }),
+      );
+    if (path === "/api/documento" && method === "GET")
+      return resposta(
+        200,
+        await operar({
+          repo,
+          user,
+          acao: "documento",
+          body: event.queryStringParameters || {},
+        }),
+      );
+    if (
+      method === "POST" &&
+      /^\/api\/(criar|anexar|politica|comparar|revisar|solicitar|aprovar|revogar|encaminhar)$/.test(
+        path,
+      )
+    ) {
+      return resposta(
+        200,
+        await operar({ repo, user, acao: path.split("/").at(-1), body }),
+      );
+    }
+    throw erro(404, "Rota não encontrada.");
+  } catch (e) {
+    if (!e.status) console.error("govflex_request_failed", e.name);
+    return resposta(e.status || 500, {
+      erro: e.status
+        ? e.message
+        : "Não foi possível concluir a operação. Tente novamente.",
+    });
   }
 }

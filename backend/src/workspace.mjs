@@ -1,0 +1,525 @@
+import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { erro } from "./auth.mjs";
+import { extrair, comparar } from "./documentos.mjs";
+import { hash } from "./repositorio.mjs";
+import { analisar } from "./revisao-ia.mjs";
+const now = () => new Date().toISOString();
+const id = () => randomUUID();
+const texto = (value, max = 500) =>
+  typeof value === "string" && value.trim() && value.length <= max
+    ? value.trim()
+    : (() => {
+        throw erro(400, "Preencha os campos obrigatórios dentro dos limites.");
+      })();
+const revisor = (user) => {
+  if (!["revisor", "aprovador"].includes(user.papel))
+    throw erro(403, "A revisão exige perfil do Jurídico.");
+};
+export function acessar(state, user, contratoId) {
+  const c = state.contratos.find(
+    (c) =>
+      c.id === contratoId &&
+      c.organizacao === user.organizacao &&
+      user.carteiras.includes(c.carteira),
+  );
+  if (!c) throw erro(404, "Contrato não encontrado na sua carteira.");
+  return c;
+}
+function registrar(state, user, c, tipo, detalhe = {}) {
+  state.eventos.push({
+    id: id(),
+    data: now(),
+    usuarioId: user.id,
+    nome: user.nome,
+    organizacao: user.organizacao,
+    contratoId: c.id,
+    carteira: c.carteira,
+    tipo,
+    simulado: user.simulado,
+    ...detalhe,
+  });
+}
+const version = (c, vid) => {
+  const v = c.versoes.find((v) => v.id === vid);
+  if (!v) throw erro(404, "Versão não encontrada.");
+  return v;
+};
+const policy = (c) => c.politicas.at(-1) || null;
+export function elegibilidade(c) {
+  const v = c.versoes.at(-1);
+  if (!v) return { pode: false, motivo: "Anexe uma minuta." };
+  if (v.extracao.status !== "concluida")
+    return { pode: false, motivo: "Confira a extração do documento." };
+  const p = policy(c);
+  const day = now().slice(0, 10);
+  if (!p || p.inicio > day || p.fim < day)
+    return {
+      pode: false,
+      motivo: "Cadastre uma orientação vigente e solicite nova aprovação.",
+    };
+  if (c.versoes.length > 1) {
+    const comparison = c.comparacoes
+      .filter((x) => x.candidataId === v.id && x.politicaId === p.id)
+      .at(-1);
+    if (
+      !comparison ||
+      comparison.alteracoes.some((a) => a.decisao !== "conferida")
+    )
+      return {
+        pode: false,
+        motivo: "Conclua a revisão das alterações da última comparação.",
+      };
+  }
+  const ap = c.aprovacoes.find(
+    (a) =>
+      a.versaoId === v.id &&
+      a.hash === v.hash &&
+      a.politicaId === p?.id &&
+      !a.revogadaEm,
+  );
+  if (!ap)
+    return {
+      pode: false,
+      motivo: "A versão atual ainda precisa de aprovação.",
+    };
+  if (c.encaminhamentos.some((e) => e.versaoId === v.id))
+    return {
+      pode: false,
+      motivo: "Você já registrou o encaminhamento desta versão.",
+    };
+  return {
+    pode: true,
+    motivo:
+      "O Jurídico aprovou esta versão. Você pode registrar o encaminhamento.",
+  };
+}
+function summary(c) {
+  return {
+    ...c,
+    versoes: c.versoes.map(({ base64, texto, segmentos, ...v }) => v),
+    comparacoes: c.comparacoes,
+    elegibilidade: elegibilidade(c),
+  };
+}
+export function visao(state, user) {
+  return {
+    revisao: state.revisao,
+    contratos: state.contratos
+      .filter(
+        (c) =>
+          c.organizacao === user.organizacao &&
+          user.carteiras.includes(c.carteira),
+      )
+      .map(summary),
+    eventos: state.eventos
+      .filter(
+        (e) =>
+          e.organizacao === user.organizacao &&
+          user.carteiras.includes(e.carteira),
+      )
+      .slice(-100)
+      .reverse(),
+  };
+}
+async function gravar(repo, state, user) {
+  await repo.salvar(user.organizacao, state, state.revisao);
+}
+export async function operar({ repo, user, acao, body, chamarModelo }) {
+  const state = await repo.ler(user.organizacao);
+  if (acao === "listar") return visao(state, user);
+  if (acao === "criar") {
+    if (state.contratos.length >= 50)
+      throw erro(400, "Limite do piloto: 50 contratos por organização.");
+    const carteira = texto(body.carteira, 120);
+    if (!user.carteiras.includes(carteira))
+      throw erro(403, "Você não tem acesso a esta carteira.");
+    const valor = Number(body.valor);
+    if (!Number.isFinite(valor) || valor < 0 || valor > 1e12)
+      throw erro(400, "Informe um valor válido.");
+    const c = {
+      id: id(),
+      organizacao: user.organizacao,
+      carteira,
+      objeto: texto(body.objeto),
+      contraparte: texto(body.contraparte, 200),
+      valor,
+      moeda: "BRL",
+      criadoPor: user.id,
+      criadoEm: now(),
+      versoes: [],
+      comparacoes: [],
+      politicas: [],
+      solicitacoes: [],
+      aprovacoes: [],
+      encaminhamentos: [],
+    };
+    state.contratos.push(c);
+    registrar(state, user, c, "contrato_criado");
+    await gravar(repo, state, user);
+    return summary(c);
+  }
+  const c = acessar(state, user, body.contratoId);
+  if (acao === "documento") {
+    const v = version(c, body.versaoId);
+    return {
+      nome: v.nome,
+      base64: v.base64,
+      hash: v.hash,
+      segmentos: v.segmentos,
+      extracao: v.extracao,
+    };
+  }
+  // Every mutation includes the revision read by the client. No stale approvals or silent overwrites.
+  if (body.revisao !== state.revisao)
+    throw erro(
+      409,
+      "Outra pessoa alterou os dados. Atualize a página antes de continuar.",
+    );
+  if (acao === "anexar") {
+    if (c.versoes.length >= 20)
+      throw erro(400, "Limite do piloto: 20 versões por contrato.");
+    const doc = await extrair(body);
+    if (c.versoes.some((v) => v.hash === doc.hash))
+      throw erro(409, "Você já anexou este arquivo.");
+    c.versoes.push({
+      ...doc,
+      id: id(),
+      numero: c.versoes.length + 1,
+      tipo: "minuta",
+      autor: user.id,
+      data: now(),
+      anteriorId: c.versoes.at(-1)?.id || null,
+    });
+    c.solicitacoes.forEach((s) => {
+      if (s.status === "pendente") s.status = "superada";
+    });
+    registrar(state, user, c, "versao_anexada", {
+      versaoId: c.versoes.at(-1).id,
+      hash: doc.hash,
+      extracao: doc.extracao.status,
+    });
+  } else if (acao === "politica") {
+    revisor(user);
+    const p = {
+      id: id(),
+      titulo: texto(body.titulo, 160),
+      texto: texto(body.texto, 8000),
+      inicio: texto(body.inicio, 10),
+      fim: texto(body.fim, 10),
+      autor: user.id,
+      data: now(),
+    };
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(p.inicio) ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(p.fim) ||
+      !Number.isFinite(Date.parse(p.inicio)) ||
+      !Number.isFinite(Date.parse(p.fim)) ||
+      p.fim < p.inicio
+    )
+      throw erro(400, "Confira as datas de vigência.");
+    p.hash = hash(p.texto);
+    c.politicas.push(p);
+    c.solicitacoes.forEach((s) => {
+      if (s.status === "pendente") s.status = "superada";
+    });
+    registrar(state, user, c, "politica_registrada", { politicaId: p.id });
+  } else if (acao === "comparar") {
+    revisor(user);
+    const a = version(c, body.referenciaId),
+      b = version(c, body.candidataId);
+    if (a.id === b.id) throw erro(400, "Selecione duas versões diferentes.");
+    if (a.extracao.status !== "concluida" || b.extracao.status !== "concluida")
+      throw erro(
+        422,
+        "A extração exige revisão do original. Anexe um documento com texto legível.",
+      );
+    const politica = policy(c);
+    const day = now().slice(0, 10);
+    const aplicavel =
+      politica && politica.inicio <= day && politica.fim >= day
+        ? politica
+        : null;
+    const comparison = {
+      id: id(),
+      referenciaId: a.id,
+      candidataId: b.id,
+      hashReferencia: a.hash,
+      hashCandidata: b.hash,
+      politicaId: aplicavel?.id || null,
+      data: now(),
+      autor: user.id,
+      alteracoes: comparar(a, b),
+    };
+    comparison.execucao = await analisar({
+      contrato: c,
+      comparacao: comparison,
+      politica: aplicavel,
+      chamarModelo,
+    });
+    comparison.avisos = [
+      ...(!aplicavel
+        ? [
+            "Sem orientação interna vigente. O revisor precisa definir a orientação aplicável.",
+          ]
+        : []),
+      "Inclusões e remoções podem corresponder a trechos movidos ou reescritos. Confira o par de documentos.",
+    ];
+    c.comparacoes.push(comparison);
+    registrar(state, user, c, "comparacao_concluida", {
+      comparacaoId: comparison.id,
+      execucaoId: comparison.execucao.id,
+      statusIA: comparison.execucao.status,
+      hashes: [a.hash, b.hash],
+    });
+  } else if (acao === "revisar") {
+    revisor(user);
+    const comparison = c.comparacoes.find((x) => x.id === body.comparacaoId);
+    const change = comparison?.alteracoes.find(
+      (x) => x.id === body.alteracaoId,
+    );
+    if (
+      !change ||
+      comparison.candidataId !== c.versoes.at(-1)?.id ||
+      comparison.politicaId !== policy(c)?.id
+    )
+      throw erro(
+        409,
+        "Refaça a comparação com a minuta e a orientação atuais.",
+      );
+    if (!["conferida", "ajustar", "encaminhar"].includes(body.decisao))
+      throw erro(400, "Decisão inválida.");
+    const comentario = texto(body.comentario, 2000);
+    Object.assign(change, {
+      decisao: body.decisao,
+      comentario,
+      responsavel: texto(body.responsavel || user.nome, 200),
+      revisadoPor: user.id,
+      revisadoEm: now(),
+    });
+    registrar(state, user, c, "alteracao_revisada", {
+      comparacaoId: comparison.id,
+      alteracaoId: change.id,
+      decisao: change.decisao,
+      comentario,
+      responsavel: change.responsavel,
+    });
+  } else if (acao === "solicitar") {
+    revisor(user);
+    const v = version(c, body.versaoId),
+      p = policy(c),
+      day = now().slice(0, 10);
+    if (v.id !== c.versoes.at(-1)?.id || v.extracao.status !== "concluida")
+      throw erro(
+        409,
+        "Solicite aprovação da última minuta com extração concluída.",
+      );
+    if (!p || p.inicio > day || p.fim < day)
+      throw erro(409, "Cadastre uma orientação interna vigente.");
+    if (c.versoes.length > 1) {
+      const comparison = c.comparacoes
+        .filter((x) => x.candidataId === v.id && x.politicaId === p.id)
+        .at(-1);
+      if (
+        !comparison ||
+        comparison.alteracoes.some((a) => a.decisao !== "conferida")
+      )
+        throw erro(
+          409,
+          "Conclua a comparação e confira as alterações antes de solicitar aprovação.",
+        );
+    }
+    if (
+      c.solicitacoes.some((s) => s.versaoId === v.id && s.status === "pendente")
+    )
+      throw erro(409, "Já existe uma solicitação para esta versão.");
+    c.solicitacoes.push({
+      id: id(),
+      versaoId: v.id,
+      hash: v.hash,
+      politicaId: p.id,
+      solicitanteId: user.id,
+      data: now(),
+      status: "pendente",
+    });
+    registrar(state, user, c, "aprovacao_solicitada", {
+      versaoId: v.id,
+      hash: v.hash,
+      politicaId: p.id,
+    });
+  } else if (acao === "aprovar") {
+    if (user.papel !== "aprovador" || c.valor > user.limite)
+      throw erro(403, "Seu perfil não tem alçada para este valor.");
+    const s = c.solicitacoes.find(
+      (s) => s.id === body.solicitacaoId && s.status === "pendente",
+    );
+    if (
+      !s ||
+      s.versaoId !== c.versoes.at(-1)?.id ||
+      s.politicaId !== policy(c)?.id
+    )
+      throw erro(
+        409,
+        "A solicitação não corresponde à versão e orientação atuais.",
+      );
+    if (s.solicitanteId === user.id)
+      throw erro(403, "Outra pessoa precisa aprovar sua solicitação.");
+    const p = policy(c),
+      day = now().slice(0, 10);
+    if (p.inicio > day || p.fim < day || s.hash !== c.versoes.at(-1).hash)
+      throw erro(409, "A vigência ou o arquivo mudou. Refaça a solicitação.");
+    if (!["aprovar", "recusar"].includes(body.decisao))
+      throw erro(400, "Informe aprovação ou recusa.");
+    if (c.versoes.length > 1) {
+      const latest = c.comparacoes
+        .filter(
+          (x) => x.candidataId === s.versaoId && x.politicaId === s.politicaId,
+        )
+        .at(-1);
+      if (!latest || latest.alteracoes.some((a) => a.decisao !== "conferida"))
+        throw erro(
+          409,
+          "Conclua a revisão da última comparação antes da aprovação.",
+        );
+    }
+    const justificativa = texto(body.justificativa, 2000);
+    s.status = body.decisao === "aprovar" ? "aprovada" : "recusada";
+    if (s.status === "aprovada")
+      c.aprovacoes.push({
+        id: id(),
+        solicitacaoId: s.id,
+        versaoId: s.versaoId,
+        hash: s.hash,
+        politicaId: s.politicaId,
+        aprovador: user.id,
+        data: now(),
+        justificativa,
+        simulado: user.simulado,
+      });
+    registrar(state, user, c, `solicitacao_${s.status}`, {
+      solicitacaoId: s.id,
+      justificativa,
+      versaoId: s.versaoId,
+    });
+  } else if (acao === "revogar") {
+    if (user.papel !== "aprovador")
+      throw erro(403, "A revogação exige perfil aprovador.");
+    const a = c.aprovacoes.find(
+      (a) => a.id === body.aprovacaoId && !a.revogadaEm,
+    );
+    if (!a) throw erro(404, "Aprovação não encontrada.");
+    a.revogadaEm = now();
+    a.revogadaPor = user.id;
+    a.motivo = texto(body.justificativa, 2000);
+    registrar(state, user, c, "aprovacao_revogada", {
+      aprovacaoId: a.id,
+      motivo: a.motivo,
+    });
+  } else if (acao === "encaminhar") {
+    revisor(user);
+    const e = elegibilidade(c),
+      p = policy(c),
+      day = now().slice(0, 10);
+    if (!e.pode || p.inicio > day || p.fim < day)
+      throw erro(
+        409,
+        e.pode
+          ? "A orientação interna venceu. Solicite nova revisão."
+          : e.motivo,
+      );
+    if (body.versaoId !== c.versoes.at(-1).id)
+      throw erro(409, "A versão mudou.");
+    c.encaminhamentos.push({
+      id: id(),
+      versaoId: body.versaoId,
+      hash: c.versoes.at(-1).hash,
+      data: now(),
+      usuarioId: user.id,
+      simulado: user.simulado,
+    });
+    registrar(state, user, c, "encaminhamento_registrado", {
+      versaoId: body.versaoId,
+    });
+  } else throw erro(404, "Operação não encontrada.");
+  // Bounded pilot aggregate. No silent truncation of audit events or previous versions.
+  if (
+    Buffer.byteLength(JSON.stringify(state)) > 40 * 1024 * 1024 ||
+    state.eventos.length > 10000
+  )
+    throw erro(
+      413,
+      "Limite de armazenamento do piloto. Exporte os dados antes de ampliar o uso.",
+    );
+  await gravar(repo, state, user);
+  return summary(c);
+}
+export async function carregarExemplo(repo, user) {
+  if (!user.simulado)
+    throw erro(403, "Exemplo disponível apenas na demonstração.");
+  const state = await repo.ler(user.organizacao);
+  if (!user.carteiras.includes("Fornecedores TI"))
+    throw erro(403, "Escolha um perfil da carteira Fornecedores TI.");
+  if (state.contratos.some((c) => c.exemplo))
+    throw erro(409, "O exemplo já está na carteira.");
+  const versions = [];
+  for (const num of [3, 4]) {
+    const bytes = await readFile(
+      new URL(`../../fontes/drive/CTR-2026-0147_v${num}.md`, import.meta.url),
+    );
+    versions.push({
+      ...(await extrair({
+        nome: `CTR-2026-0147_v${num}.md`,
+        base64: bytes.toString("base64"),
+      })),
+      id: id(),
+      numero: versions.length + 1,
+      tipo: "minuta",
+      autor: user.id,
+      data: now(),
+    });
+  }
+  const p = {
+    id: id(),
+    titulo: "Orientação de contratação de nuvem (fictícia)",
+    texto:
+      "Para contratos de nuvem da carteira Fornecedores TI, revisar limite de responsabilidade, prazo de notificação de incidentes e aviso de rescisão. Mudanças nessas condições exigem nova revisão do Jurídico. Aprovações são específicas por versão e arquivo.",
+    inicio: "2026-01-01",
+    fim: "2027-12-31",
+    autor: user.id,
+    data: now(),
+  };
+  p.hash = hash(p.texto);
+  const c = {
+    id: id(),
+    exemplo: true,
+    organizacao: user.organizacao,
+    carteira: "Fornecedores TI",
+    objeto: "Serviços de nuvem para o e-commerce",
+    contraparte: "DataPonte Tecnologia (fictícia)",
+    valor: 1200000,
+    moeda: "BRL",
+    criadoPor: user.id,
+    criadoEm: now(),
+    versoes: versions,
+    politicas: [p],
+    comparacoes: [],
+    solicitacoes: [],
+    encaminhamentos: [],
+    aprovacoes: [
+      {
+        id: id(),
+        versaoId: versions[0].id,
+        hash: versions[0].hash,
+        politicaId: p.id,
+        aprovador: "marina.castro",
+        data: now(),
+        justificativa: "Aprovação de referência para a demonstração.",
+        simulado: true,
+      },
+    ],
+  };
+  state.contratos.push(c);
+  registrar(state, user, c, "exemplo_carregado");
+  await gravar(repo, state, user);
+  return summary(c);
+}
