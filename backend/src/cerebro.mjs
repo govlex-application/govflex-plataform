@@ -390,7 +390,7 @@ export function avaliarContratoWorkspace({
       });
 
       if (
-        !mudancas.length &&
+        (!comparacaoAtual || comparacaoAtual.referenciaId !== vAnt?.id) &&
         vAnt &&
         atual &&
         vAnt.id !== atual.id &&
@@ -488,6 +488,14 @@ export function avaliarContratoWorkspace({
       versaoId: atual.id,
       trecho: `Registrado por ${encaminhamentoAtual.usuarioId} em ${encaminhamentoAtual.data} | Hash ${resumoHash(encaminhamentoAtual.hash)}`,
     });
+  }
+
+  if (atual?.devolucao?.aberta) {
+    const detalhe = `Versão ${atual.numero} devolvida para resposta do solicitante antes de prosseguir.`;
+    controles.push(
+      ctrl("O4", "O", "Devolução ao solicitante", "falhou", detalhe),
+    );
+    lacunas.push(detalhe);
   }
 
   controles.push(
