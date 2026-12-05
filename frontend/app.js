@@ -175,7 +175,7 @@ function renderCase() {
   <section class="panel"><h2>Orientação interna</h2>${p ? `<h3>${esc(p.titulo)}</h3><p class="muted">${esc(p.inicio)} a ${esc(p.fim)} · ${esc(p.autor)}</p><blockquote>${esc(p.texto)}</blockquote>` : "<p>Cadastre a orientação que o revisor deve usar neste contrato.</p>"}
   ${roles() ? `<details><summary>${p ? "Registrar nova orientação" : "Cadastrar orientação"}</summary><p>Uma nova orientação exige outra comparação e aprovação. Você preserva as decisões anteriores no histórico.</p><form data-action="politica"><label>Título<input name="titulo" maxlength="160" required></label><label>Orientação e condições aplicáveis<textarea name="texto" maxlength="8000" required></textarea></label><div class="grid"><label>Válida desde<input type="date" name="inicio" required></label><label>Válida até<input type="date" name="fim" required></label></div><button>Salvar orientação</button></form></details>` : ""}</section>
   ${comp ? `<section class="panel"><div class="row"><h2>Revisão das alterações</h2><span class="badge">${comp.execucao.modo === "simulado" ? "Análise simulada" : comp.execucao.modo === "bedrock" ? "IA no Bedrock" : "Comparação textual"}</span></div><p>Referência: versão ${c.versoes.find((x) => x.id === comp.referenciaId)?.numero}. Minuta: versão ${c.versoes.find((x) => x.id === comp.candidataId)?.numero}.</p>${stale ? '<p class="warning">O contrato ou a orientação mudou depois desta comparação. Rode outra análise para revisar a minuta atual.</p>' : ""}${comp.avisos.map((a) => `<p class="warning">${esc(a)}</p>`).join("")}${comp.execucao.mensagem ? `<p class="warning">${esc(comp.execucao.mensagem)}</p>` : ""}${comp.alteracoes.length ? comp.alteracoes.map((a) => renderChange(a, comp, stale)).join("") : "<p>Nenhuma diferença textual nesta comparação.</p>"}<details><summary>Contexto e execução</summary><p class="citation">Execução ${comp.execucao.id} · ${esc(comp.execucao.promptVersao)} · ${esc(comp.execucao.status)}<br>Hash do contexto: ${comp.execucao.contextoHash}</p><p>O agente recebeu trechos desta comparação e a orientação vigente. Ele não tem ferramenta para aprovar ou alterar arquivos.</p>${comp.execucao.fontes.map((f) => `<details><summary>${esc(f.id)} · ${esc(f.local)}</summary><blockquote>${esc(f.texto)}</blockquote></details>`).join("")}</details></section>` : ""}
-  <section class="panel"><h2>Aprovação da versão</h2><p class="${c.elegibilidade.pode ? "success" : "warning"}">${esc(c.elegibilidade.motivo)}</p><p class="muted">A aprovação vale para o arquivo e a orientação registrados. A IA não concede aprovação.</p>
+  <section class="panel"><h2>Aprovação da versão</h2><p class="${c.elegibilidade.pode ? "success" : "warning"}">${esc(c.elegibilidade.motivo)}</p><p class="muted">O encaminhamento registra a aprovação do Jurídico. As demais condições de envio são conferidas em <a href="demo.html">Conferir envio para assinatura</a>.</p><p class="muted">A aprovação vale para o arquivo e a orientação registrados. A IA não concede aprovação.</p>
   ${roles() && v && v.autor !== user.id ? `<button data-request="${v.id}">Solicitar aprovação da versão ${v.numero}</button>` : ""}
   ${pending.map((s) => `<div class="version"><p>Versão ${c.versoes.find((v) => v.id === s.versaoId)?.numero} · Solicitante: ${esc(s.solicitanteId)} · ${fmt(s.data)}</p>${user.papel === "aprovador" ? `<form data-action="aprovar"><input type="hidden" name="solicitacaoId" value="${s.id}"><label>Decisão<select name="decisao"><option value="aprovar">Aprovar esta versão</option><option value="recusar">Solicitar ajuste</option></select></label><label>Justificativa<textarea name="justificativa" maxlength="2000" required></textarea></label><button>Registrar decisão</button></form>` : "<p>Aguarde a decisão de um aprovador com alçada.</p>"}</div>`).join("")}
   ${c.aprovacoes.map((a) => `<div class="version"><p>Versão ${c.versoes.find((v) => v.id === a.versaoId)?.numero} · ${esc(a.aprovador)} · ${fmt(a.data)}${a.simulado ? " · Aprovação simulada" : ""}${a.revogadaEm ? " · Revogada" : ""}</p><p>${esc(a.justificativa)}</p>${!a.revogadaEm && user.papel === "aprovador" ? `<form data-action="revogar"><input type="hidden" name="aprovacaoId" value="${a.id}"><label>Motivo da revogação<input name="justificativa" maxlength="2000" required></label><button class="secondary">Revogar aprovação</button></form>` : ""}</div>`).join("")}
@@ -258,11 +258,17 @@ async function openSource(vid) {
   $("sourceTitle").textContent = source.nome;
   $("sourceMeta").textContent = `SHA-256: ${source.hash}`;
   $("sourceWarning").textContent =
-    source.aviso || "Esta versão ainda não foi aprovada.";
-  $("sourceWarning").hidden = source.aprovada && !source.aviso;
-  $("downloadSource").textContent = source.aprovada
-    ? "Baixar original"
-    : "Baixar com marca d'água (não aprovada)";
+    source.aviso ||
+    (source.superada
+      ? "Esta versão foi aprovada, mas já existe uma versão posterior."
+      : "Esta versão ainda não foi aprovada.");
+  $("sourceWarning").hidden =
+    source.aprovada && !source.superada && !source.aviso;
+  $("downloadSource").textContent = source.superada
+    ? "Baixar com marca d'água (versão superada)"
+    : source.aprovada
+      ? "Baixar original"
+      : "Baixar com marca d'água (não aprovada)";
   $("downloadSource").disabled = !source.base64;
   $("sourceText").innerHTML = source.segmentos
     .map((s) => `<h3>${esc(s.local)}</h3><pre>${esc(s.texto)}</pre>`)

@@ -1,4 +1,4 @@
-# GovFlex
+# GovLex
 
 Revise uma minuta devolvida pelo fornecedor, compare as versões e registre as decisões antes de solicitar aprovação.
 
