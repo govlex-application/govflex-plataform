@@ -106,10 +106,13 @@ function desenharExplicacao(e) {
   mostrar('blocoPergunta', Boolean(e && e.disponivel));
   if (!e) return;
   $('origemIA').textContent = e.modelo ? `Texto gerado agora pelo Claude, no Amazon Bedrock (modelo ${e.modelo}),` : 'Texto gerado por IA';
-  $('explicacao').innerHTML = e.frases.map((f) => `<li>${esc(f)}</li>`).join('');
+  const frases = e.frases || [];
+  $('explicacao').innerHTML = frases.map((f) => `<li>${esc(f)}</li>`).join('');
+  mostrar('explicacao', frases.length > 0);
+  $('respostaIA').classList.toggle('fora-do-escopo', Boolean(e.foraDoEscopo));
   $('respostaIA').textContent = e.resposta || '';
   mostrar('respostaIA', Boolean(e.resposta));
-  mostrar('formPergunta', e.disponivel);
+  mostrar('formPergunta', e.disponivel || e.foraDoEscopo);
 }
 
 function desenhar(c) {

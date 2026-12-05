@@ -6,7 +6,7 @@ Use dados fictícios. O objetivo é mostrar uma alteração que muda a revisão 
 
 Rode npm ci e IA_SIMULADA=true npm run dev para verificar o fluxo sem consumo do modelo. A interface informa que a análise está simulada. Para a apresentação que demonstra IA em execução, configure Bedrock e rode com IA_SIMULADA=false. Faça uma chamada antes da apresentação para conferir acesso e latência.
 
-Entre como Ana Souza e carregue o exemplo. A versão 1 corresponde à minuta v3 do caso original e tem aprovação fictícia. A versão 2 corresponde à v4, devolvida com mudanças. A interface usa números sequenciais para os uploads e preserva os nomes dos arquivos.
+Entre como Ana Souza e carregue os exemplos das carteiras disponíveis. A DataPonte tem duas versões: a versão 1 corresponde à minuta v3 do caso original e tem aprovação fictícia; a versão 2 corresponde à v4, devolvida com mudanças. Ana também vê a TransLeste, cuja versão 2 exige revisão e nova aprovação. A interface usa números sequenciais para os uploads e preserva os nomes dos arquivos.
 
 ## Rodadas
 
@@ -16,7 +16,7 @@ Entre como Ana Souza e carregue o exemplo. A versão 1 corresponde à minuta v3 
 | 2: primeira demo   | Sistema indica v4; aprovação continua da v3             | Controles pedem revisão e bloqueiam encaminhamento                    | Abra os trechos alterados e a aprovação anterior                       |
 | Revisão do produto | Exemplo com versões 1 e 2 e orientação interna          | Comparação lista alterações; versão 2 exige revisão e outra aprovação | Trechos antes/depois e contexto da análise                             |
 | Aprovação          | Ana confere as alterações e solicita; Marina aprova     | Encaminhamento da versão 2 fica disponível                            | Histórico com solicitante, aprovador e versão                          |
-| Isolamento         | Carla entra na carteira Agências                        | Não vê contratos, documentos ou eventos de TI                         | Carteira vazia para esse conjunto de dados                             |
+| Isolamento         | Carla entra na carteira Agências                        | Vê só o contrato da Faro; nada de TI nem Logística                    | Carteira e registro de atos filtrados por carteira                     |
 
 Na comparação do produto, confira os trechos sobre responsabilidade, incidentes e rescisão. O título da versão também pode aparecer como diferença. Registre as decisões e solicite aprovação. Troque para Marina, abra o contrato e registre a decisão. O encaminhamento registra uma etapa interna; não chama serviço de assinatura.
 

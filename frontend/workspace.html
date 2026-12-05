@@ -68,8 +68,12 @@
           </select></label
         >
         <div id="contracts"></div>
+        <section id="returnedBlock" hidden>
+          <h3>Devolvidas para mim</h3>
+          <div id="returned"></div>
+        </section>
         <button id="loadExample" class="secondary" hidden>
-          Carregar exemplo fictício
+          Carregar exemplos das suas carteiras
         </button>
         <a id="legacy" href="demo.html" hidden
           >Conferir envio para assinatura</a
@@ -115,6 +119,7 @@
         <button data-close="sourceDialog" class="secondary">Fechar</button>
       </div>
       <p id="sourceMeta"></p>
+      <p id="sourceWarning" class="warning" hidden></p>
       <button id="downloadSource" class="secondary">Baixar original</button>
       <div id="sourceText"></div>
     </dialog>

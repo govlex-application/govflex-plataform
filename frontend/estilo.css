@@ -155,6 +155,7 @@ input { flex:1; min-width:0; font:inherit; min-height:48px; padding:10px 14px; b
 .explicacao ul { margin-top:8px; }
 .explicacao li { padding:8px 0; border-top:1px solid rgba(15,37,61,.1); }
 .resposta-ia { margin-top:10px; padding:2px 0 2px 12px; border-left:3px solid var(--acento); }
+.resposta-ia.fora-do-escopo { border-left-color:var(--marinho); font-weight:700; }
 .pergunta { margin-top:12px; }
 .pergunta label { display:block; font-size:.9rem; color:var(--suave); margin-bottom:4px; }
 .pergunta-linha { display:flex; gap:8px; }
