@@ -13,6 +13,15 @@ TABELA=${TRILHA_TABLE:-govflex-trilha}
 FUNCAO=${FUNCAO:-govflex-api}
 PAPEL=arn:aws:iam::$CONTA:role/govflex-lambda-role
 
+# valida a configuração antes de tocar em qualquer recurso publicado
+# Deploy is demo by default; corporate identity must be configured separately.
+export DEMO_MODE=${DEMO_MODE:-true}
+export IA_SIMULADA=${IA_SIMULADA:-false}
+if [ "$DEMO_MODE" = "true" ] && [ -z "${DEMO_SESSION_SECRET:-}" ]; then
+  echo "Defina DEMO_SESSION_SECRET antes de publicar a demo em várias instâncias." >&2
+  exit 1
+fi
+
 echo "> fontes em s3://$FONTES"
 # as fontes que mudam com o cenário ficam em cenarios/N e são copiadas para a chave ativa
 aws s3 sync fontes "s3://$FONTES" --only-show-errors
@@ -33,13 +42,6 @@ cp -R backend fontes .dist/lambda/
 npm ci --omit=dev --prefix .dist/lambda
 (cd .dist/lambda && zip -qr ../lambda.zip backend fontes node_modules package.json)
 export FONTES_BUCKET="$FONTES" TRILHA_TABLE="$TABELA"
-# Deploy is demo by default; corporate identity must be configured separately.
-export DEMO_MODE=${DEMO_MODE:-true}
-export IA_SIMULADA=${IA_SIMULADA:-false}
-if [ "$DEMO_MODE" = "true" ] && [ -z "${DEMO_SESSION_SECRET:-}" ]; then
-  echo "Defina DEMO_SESSION_SECRET antes de publicar a demo em várias instâncias." >&2
-  exit 1
-fi
 AMBIENTE=$(python3 - <<'PYENV'
 import json, os
 names = ['FONTES_BUCKET','TRILHA_TABLE','DEMO_MODE','IA_SIMULADA','DEMO_SESSION_SECRET','BEDROCK_MODEL_ID','AUTH_ISSUER','AUTH_AUDIENCE','AUTH_JWKS_URL','AUTH_PROFILES_JSON']
