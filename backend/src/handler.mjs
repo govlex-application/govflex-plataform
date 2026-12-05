@@ -28,7 +28,10 @@ const resposta = (status, corpo) => ({
 function lerCorpo(evento) {
   if (!evento.body) return {};
   const texto = evento.isBase64Encoded ? Buffer.from(evento.body, 'base64').toString('utf8') : evento.body;
-  try { return JSON.parse(texto); } catch { return {}; }
+  try {
+    const corpo = JSON.parse(texto);
+    return corpo && typeof corpo === 'object' && !Array.isArray(corpo) ? corpo : {};
+  } catch { return {}; }
 }
 
 const nomeDe = (u) => (u ? `${u.nome} (${u.area})` : 'Perfil desconhecido');

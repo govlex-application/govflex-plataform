@@ -234,3 +234,11 @@ test('perfil sem acesso não recebe dado do contrato em nenhuma rota', async () 
   assert.match(doc.conteudo, /Versão 4/);
   assert.equal((await chamar('GET', '/api/documento', null, { usuarioId: 'ana.souza', id: 'D99' })).status, 404);
 });
+
+test('corpo que não é objeto JSON não derruba a API', async () => {
+  api();
+  for (const body of ['null', '[]', '"x"', '{']) {
+    const r = await handler({ rawPath: '/api/conferir', requestContext: { http: { method: 'POST' } }, body });
+    assert.equal(JSON.parse(r.body).veredito, 'SEM_ACESSO');
+  }
+});
