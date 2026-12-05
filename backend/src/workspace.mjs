@@ -60,10 +60,27 @@ export function aprovacaoValida(c, v) {
       !a.revogadaEm,
   );
 }
-export function posicaoMarcaDagua(cropBox) {
+export function posicaoMarcaDagua(cropBox, larguraPorPonto) {
+  const radianos = (35 * Math.PI) / 180;
+  const cos = Math.cos(radianos);
+  const sin = Math.sin(radianos);
+  const larguraProjetadaPorPonto = larguraPorPonto * cos + sin;
+  const alturaProjetadaPorPonto = larguraPorPonto * sin + cos;
+  const size = Math.min(
+    18,
+    (cropBox.width * 0.9) / larguraProjetadaPorPonto,
+    (cropBox.height * 0.9) / alturaProjetadaPorPonto,
+  );
+  const larguraTexto = larguraPorPonto * size;
+  const alturaTexto = size;
+  const larguraProjetada = larguraTexto * cos + alturaTexto * sin;
+  const alturaProjetada = larguraTexto * sin + alturaTexto * cos;
+  const centroX = cropBox.x + cropBox.width / 2;
+  const centroY = cropBox.y + cropBox.height / 2;
   return {
-    x: cropBox.x + cropBox.width * 0.06,
-    y: cropBox.y + cropBox.height * 0.48,
+    x: centroX - (larguraProjetada - 2 * alturaTexto * sin) / 2,
+    y: centroY - alturaProjetada / 2,
+    size,
   };
 }
 function nomeAutor(v) {
@@ -130,11 +147,14 @@ async function aplicarMarcaDagua(v) {
     const documento = await PDFDocument.load(bytes);
     const fonte = await documento.embedFont(StandardFonts.Helvetica);
     for (const pagina of documento.getPages()) {
-      const posicao = posicaoMarcaDagua(pagina.getCropBox());
+      const posicao = posicaoMarcaDagua(
+        pagina.getCropBox(),
+        fonte.widthOfTextAtSize(MARCA_DAGUA, 1),
+      );
       pagina.drawText(MARCA_DAGUA, {
         x: posicao.x,
         y: posicao.y,
-        size: 18,
+        size: posicao.size,
         font: fonte,
         color: rgb(0.5, 0.5, 0.5),
         opacity: 0.45,

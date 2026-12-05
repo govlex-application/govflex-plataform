@@ -1,7 +1,7 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import JSZip from "jszip";
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, StandardFonts } from "pdf-lib";
 import { memoria } from "../backend/src/repositorio.mjs";
 import { extrair, comparar } from "../backend/src/documentos.mjs";
 import {
@@ -703,18 +703,50 @@ test("PDF sem aprovação mantém páginas e inclui marca d'água", async () => 
     assert.match(marcado.texto, /VERSÃO NÃO APROVADA/);
 });
 
-test("posição da marca PDF usa cropBox deslocada", async () => {
-  const bytes = makePdf("Texto para a minuta.", {
-    mediaBox: "[0 0 600 800]",
-    cropBox: "[100 100 400 400]",
-  });
-  const documento = await PDFDocument.load(bytes);
-  const cropBox = documento.getPages()[0].getCropBox();
-  const posicao = posicaoMarcaDagua(cropBox);
-  assert.ok(posicao.x >= cropBox.x);
-  assert.ok(posicao.x <= cropBox.x + cropBox.width);
-  assert.ok(posicao.y >= cropBox.y);
-  assert.ok(posicao.y <= cropBox.y + cropBox.height);
+test("marca PDF cabe e fica centralizada em cropBoxes estreitas", async () => {
+  const documento = await PDFDocument.create();
+  const fonte = await documento.embedFont(StandardFonts.Helvetica);
+  const larguraPorPonto = fonte.widthOfTextAtSize(
+    "VERSÃO NÃO APROVADA – não use para assinatura",
+    1,
+  );
+  const caixas = [
+    { x: 100, y: 100, width: 200, height: 800, estreita: true },
+    { x: 100, y: 100, width: 800, height: 200, estreita: true },
+    { x: 0, y: 0, width: 595.28, height: 841.89, estreita: false },
+  ];
+  const angulo = (35 * Math.PI) / 180;
+  const cos = Math.cos(angulo);
+  const sin = Math.sin(angulo);
+  for (const cropBox of caixas) {
+    const posicao = posicaoMarcaDagua(cropBox, larguraPorPonto);
+    const larguraTexto = larguraPorPonto * posicao.size;
+    const alturaTexto = posicao.size;
+    const larguraProjetada =
+      larguraTexto * cos + alturaTexto * sin;
+    const alturaProjetada =
+      larguraTexto * sin + alturaTexto * cos;
+    const esquerda = posicao.x - alturaTexto * sin;
+    const direita = posicao.x + larguraTexto * cos;
+    const baixo = posicao.y;
+    const cima = posicao.y + alturaProjetada;
+    assert.ok(esquerda >= cropBox.x - 0.001);
+    assert.ok(direita <= cropBox.x + cropBox.width + 0.001);
+    assert.ok(baixo >= cropBox.y - 0.001);
+    assert.ok(cima <= cropBox.y + cropBox.height + 0.001);
+    assert.ok(direita - esquerda <= cropBox.width * 0.9 + 0.001);
+    assert.ok(cima - baixo <= cropBox.height * 0.9 + 0.001);
+    assert.ok(Math.abs(direita - esquerda - larguraProjetada) < 0.001);
+    assert.ok(
+      Math.abs((esquerda + direita) / 2 - (cropBox.x + cropBox.width / 2)) <
+        0.001,
+    );
+    assert.ok(
+      Math.abs((baixo + cima) / 2 - (cropBox.y + cropBox.height / 2)) < 0.001,
+    );
+    if (cropBox.estreita) assert.ok(posicao.size < 18);
+    else assert.equal(posicao.size, 18);
+  }
 });
 
 test("formato inesperado sem aprovação não libera o binário", async () => {
