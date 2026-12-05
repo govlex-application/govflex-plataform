@@ -1,51 +1,33 @@
 // R² Solutions Group – Tech & Consulting
-// Agente: Claude no Bedrock consultando a camada por tool use.
-// O usuário vem do servidor, nunca do modelo. A decisão final é a da camada.
-import { consultarContrato } from './camada.mjs';
+// IA (Claude no Bedrock): só reescreve o resultado da regra em linguagem simples.
+// Não decide, não recomenda conduta. Se contrariar o veredito, a explicação é descartada.
+import { conferirContrato, paraIA } from './camada.mjs';
 
 export const MODELO = process.env.BEDROCK_MODEL_ID || 'us.anthropic.claude-sonnet-4-5-20250929-v1:0';
+export const EXPLICACAO_INDISPONIVEL = 'Explicação indisponível nesta consulta. O resultado acima não depende dela.';
 
-const SISTEMA = `Você é o assistente do Jurídico da Nimbus Varejo que responde se um contrato pode ir para assinatura.
+const SISTEMA = `Você explica, em linguagem simples, o resultado de uma conferência de envio de contrato para assinatura.
 Regras:
-- Sempre chame a ferramenta consultar_cerebro_contrato antes de responder. Não use conhecimento próprio sobre o contrato.
-- A ferramenta já aplicou os controles. Você explica a decisão dela; não pode trocar a decisão.
-- Mapeamento obrigatório da recomendacao: decisao AUTORIZADO -> SEGUIR; REVISAO -> SOLICITAR_REVISAO; BLOQUEADO -> SEM_ACESSO.
-- Controle com resultado "alerta" não bloqueia: vai no campo alertas, para ciência de quem envia.
-- Cite as evidências pelo id (E1, E2...). Não invente fonte, versão, hash ou pessoa.
-- Se houver conflito ou lacuna, diga qual e o que fazer.
-- Responda só com um JSON, sem texto fora dele, neste formato:
-{"recomendacao":"SEGUIR"|"SOLICITAR_REVISAO"|"SEM_ACESSO","resumo":"uma frase","justificativa":["frase curta com [E1]"],"evidencias_usadas":["E1"],"alertas":["..."],"proximo_passo":"..."}`;
+- Chame sempre a ferramenta conferir_envio_para_assinatura antes de responder. Não use conhecimento próprio sobre o contrato.
+- O veredito, as pendências e as providências já vêm prontos da ferramenta. Você não decide, não recomenda conduta e não sugere providência diferente das devolvidas.
+- Não qualifique juridicamente as alterações (não use "material", "abusiva", "ilegal", "grave").
+- Não sugira alterar cadastro, versão ou aprovação.
+- Cite os documentos por D1, D2... Não invente documento, versão, pessoa ou data.
+- Valores no formato R$ 1.200.000,00 e datas no formato 05/12/2026. Use "versão final da minuta", nunca "versão vigente".
+- Se o veredito não for LIBERADO, não escreva "liberado", "autorizado", "pode enviar", "pode assinar" nem "pode seguir".
+- Se a pergunta fugir da conferência, o campo resposta deve ser: "Só respondo sobre a conferência deste contrato."
+- Responda só com um JSON, sem texto fora dele:
+{"explicacao":["de 2 a 4 frases curtas, cada uma com [D1]"],"resposta":"resposta à pergunta, se houver, ou vazio","documentos_citados":["D1"]}`;
 
 const FERRAMENTA = {
   toolSpec: {
-    name: 'consultar_cerebro_contrato',
-    description: 'Consulta a camada de contexto da empresa: versão vigente no sistema de contratos, arquivo no Drive, aprovações formais por e-mail, alçadas, mensagens informais e controles aplicados. Devolve decisão, evidências com fonte e conflitos.',
-    inputSchema: {
-      json: {
-        type: 'object',
-        properties: { contratoId: { type: 'string', description: 'Ex.: CTR-2026-0147' } },
-        required: ['contratoId']
-      }
-    }
+    name: 'conferir_envio_para_assinatura',
+    description: 'Confere as condições de envio da POL-JUR-007 para a versão final da minuta: integridade do arquivo, registro da versão, aprovação do Jurídico, aprovação de negócio, aceite da contraparte e poderes dos signatários. Devolve veredito, pendências com providência, verificações e documentos.',
+    inputSchema: { json: { type: 'object', properties: { contratoId: { type: 'string', description: 'Ex.: CTR-2026-0147' } }, required: ['contratoId'] } }
   }
 };
 
-const ESPERADO = { AUTORIZADO: 'SEGUIR', REVISAO: 'SOLICITAR_REVISAO', BLOQUEADO: 'SEM_ACESSO' };
-
-// só o que a IA precisa pra decidir; metadado de captura fica na trilha
-function contextoParaIA(r) {
-  return {
-    decisao: r.decisao,
-    regraDeDecisao: 'AUTORIZADO quando existe aprovação formal aplicável (mesmo contrato, mesma versão vigente, mesmo hash, alçada suficiente e dentro da validade) e o arquivo vigente está íntegro. Controles com resultado "alerta" são para ciência e não mudam a decisão.',
-    motivos: r.motivos,
-    contrato: r.contrato,
-    aprovacoes: r.aprovacoes,
-    mudancasDesdeAprovacao: r.mudancasDesdeAprovacao,
-    controles: r.controles.map(({ id, nome, resultado, detalhe }) => ({ id, nome, resultado, detalhe })),
-    evidencias: r.evidencias.map(({ id, tipo, papel, origem, chave, trecho }) => ({ id, tipo, papel, origem, chave, trecho })),
-    conflitos: r.conflitos
-  };
-}
+const PROIBIDAS = ['liberado', 'autorizado', 'pode enviar', 'pode assinar', 'pode seguir'];
 
 async function clienteBedrock() {
   const { BedrockRuntimeClient, ConverseCommand } = await import('@aws-sdk/client-bedrock-runtime');
@@ -55,77 +37,68 @@ async function clienteBedrock() {
 
 function lerJson(texto) {
   const limpo = texto.replace(/```json|```/g, '').trim();
-  const inicio = limpo.indexOf('{');
-  const fim = limpo.lastIndexOf('}');
-  return JSON.parse(limpo.slice(inicio, fim + 1));
+  return JSON.parse(limpo.slice(limpo.indexOf('{'), limpo.lastIndexOf('}') + 1));
 }
 
-export async function perguntarAoAgente({ fontes, usuarioId, contratoId, pergunta, chamarModelo, agora }) {
-  const converse = chamarModelo || await clienteBedrock();
-  const mensagens = [{ role: 'user', content: [{ text: `Contrato: ${contratoId}\nPergunta: ${pergunta}` }] }];
-  const chamadas = [];
-  let resultadoCamada = null;
-
+async function conversar({ converse, fontes, usuarioId, contratoId, pergunta, agora, conferencia }) {
+  const mensagens = [{ role: 'user', content: [{ text: `Contrato: ${contratoId}\nPergunta: ${pergunta || 'Explique o resultado da conferência.'}` }] }];
+  let chamou = false;
   for (let rodada = 0; rodada < 4; rodada += 1) {
     const resp = await converse({
-      modelId: MODELO,
-      system: [{ text: SISTEMA }],
-      messages: mensagens,
-      toolConfig: { tools: [FERRAMENTA] },
-      inferenceConfig: { maxTokens: 1200, temperature: 0 }
+      modelId: MODELO, system: [{ text: SISTEMA }], messages: mensagens,
+      toolConfig: { tools: [FERRAMENTA] }, inferenceConfig: { maxTokens: 900, temperature: 0 }
     });
     const msg = resp.output.message;
     mensagens.push(msg);
-
     if (resp.stopReason !== 'tool_use') {
-      const texto = msg.content.filter((c) => c.text).map((c) => c.text).join('\n');
-      return fecharResposta({ texto, resultadoCamada, chamadas, fontes, usuarioId, contratoId, agora });
+      return { chamou, texto: msg.content.filter((c) => c.text).map((c) => c.text).join('\n') };
     }
-
     const respostas = [];
     for (const bloco of msg.content.filter((c) => c.toolUse)) {
       const { toolUseId, name, input } = bloco.toolUse;
-      if (name !== FERRAMENTA.toolSpec.name) {
-        respostas.push({ toolResult: { toolUseId, status: 'error', content: [{ text: 'Ferramenta não permitida.' }] } });
+      // o usuário vem do servidor; contrato diferente do consultado é erro
+      if (name !== FERRAMENTA.toolSpec.name || input.contratoId !== contratoId) {
+        respostas.push({ toolResult: { toolUseId, status: 'error', content: [{ text: 'Chamada não permitida.' }] } });
         continue;
       }
-      // o contrato pedido pela IA precisa ser o mesmo da pergunta
-      const alvo = input.contratoId === contratoId ? contratoId : null;
-      resultadoCamada = alvo
-        ? await consultarContrato({ fontes, usuarioId, contratoId: alvo, agora })
-        : { decisao: 'BLOQUEADO', motivos: ['A IA pediu um contrato diferente do consultado.'], controles: [], evidencias: [], conflitos: [], fontesConsultadas: [] };
-      chamadas.push({ ferramenta: name, entrada: input, decisaoCamada: resultadoCamada.decisao });
-      respostas.push({ toolResult: { toolUseId, content: [{ json: contextoParaIA(resultadoCamada) }] } });
+      chamou = true;
+      respostas.push({ toolResult: { toolUseId, content: [{ json: paraIA(conferencia) }] } });
     }
     mensagens.push({ role: 'user', content: respostas });
   }
-  throw new Error('O agente não concluiu a resposta.');
+  throw new Error('A IA não concluiu a explicação.');
 }
 
-async function fecharResposta({ texto, resultadoCamada, chamadas, fontes, usuarioId, contratoId, agora }) {
-  // se a IA respondeu sem consultar, a camada roda mesmo assim e a resposta dela vale
-  const camada = resultadoCamada || await consultarContrato({ fontes, usuarioId, contratoId, agora });
+export async function conferirComExplicacao({ fontes, usuarioId, contratoId, pergunta, chamarModelo, agora }) {
+  // a regra roda primeiro e não depende da IA
+  const conferencia = await conferirContrato({ fontes, usuarioId, contratoId, agora });
+  const base = { conferencia, modelo: MODELO };
+  if (conferencia.veredito === 'SEM_ACESSO' || conferencia.veredito === 'NAO_LOCALIZADO') {
+    return { ...base, explicacao: null, descarte: null };
+  }
+
+  let descarte = null;
   let ia = null;
-  try { ia = lerJson(texto); } catch { ia = { recomendacao: null, resumo: texto, justificativa: [], evidencias_usadas: [], alertas: [] }; }
+  try {
+    const converse = chamarModelo || await clienteBedrock();
+    const r = await conversar({ converse, fontes, usuarioId, contratoId, pergunta, agora, conferencia });
+    ia = lerJson(r.texto);
+    const frases = [...(ia.explicacao || []), ia.resposta || ''];
+    const ids = new Set(conferencia.documentos.map((d) => d.id));
+    const citados = new Set([...(ia.documentos_citados || []), ...frases.flatMap((f) => f.match(/D\d+/g) || [])]);
+    const invalidos = [...citados].filter((id) => !ids.has(id));
+    const texto = frases.join(' ').toLowerCase();
+    const proibida = conferencia.veredito === 'LIBERADO' ? null : PROIBIDAS.find((p) => texto.includes(p));
+    if (!r.chamou) descarte = 'a IA respondeu sem chamar a conferência';
+    else if (invalidos.length) descarte = `a IA citou documento inexistente (${invalidos.join(', ')})`;
+    else if (proibida) descarte = `a IA afirmou resultado diferente do veredito ("${proibida}")`;
+  } catch (erro) {
+    descarte = 'a IA não respondeu a tempo';
+    console.error(erro);
+  }
 
-  const esperado = ESPERADO[camada.decisao];
-  const idsValidos = new Set(camada.evidencias.map((e) => e.id));
-  const citadasInvalidas = (ia.evidencias_usadas || []).filter((id) => !idsValidos.has(id));
-  const guardrails = [
-    { id: 'A2', nome: 'IA consultou a camada antes de responder', resultado: chamadas.length ? 'ok' : 'falhou' },
-    { id: 'A3', nome: 'Recomendação da IA bate com a decisão da camada', resultado: ia.recomendacao === esperado ? 'ok' : 'falhou',
-      detalhe: ia.recomendacao === esperado ? null : `IA disse ${ia.recomendacao}; vale ${esperado}.` },
-    { id: 'A4', nome: 'IA só citou evidências existentes', resultado: citadasInvalidas.length ? 'falhou' : 'ok',
-      detalhe: citadasInvalidas.length ? `Citações inválidas: ${citadasInvalidas.join(', ')}` : null }
-  ];
-
-  return {
-    recomendacaoFinal: esperado,
-    decisaoCamada: camada.decisao,
-    ia,
-    guardrailsIA: guardrails,
-    chamadasDeFerramenta: chamadas,
-    camada,
-    modelo: MODELO
-  };
+  const explicacao = descarte
+    ? { disponivel: false, frases: [EXPLICACAO_INDISPONIVEL], resposta: null }
+    : { disponivel: true, frases: ia.explicacao || [], resposta: pergunta ? (ia.resposta || null) : null };
+  return { ...base, explicacao, descarte };
 }

@@ -1,272 +1,346 @@
 // R² Solutions Group – Tech & Consulting
-// Camada de contexto (COGFRA). Toda decisão de permissão e de aplicabilidade fica aqui, em código.
-// A IA só recebe o resultado e explica.
+// Regra de conferência: decide se o contrato pode ser enviado para assinatura.
+// Todo texto de veredito, pendência e providência sai daqui. A IA só explica depois.
 import { createHash } from 'node:crypto';
 import { CHAVE_REGISTRO, origemDe } from './fontes.mjs';
 
+export const SELOS = {
+  SEM_ACESSO: 'Consulta não permitida',
+  NAO_LOCALIZADO: 'Contrato não localizado',
+  RETIDO: 'Não enviar: o arquivo não confere com o cadastro',
+  JA_ENVIADO: 'Já enviado para assinatura',
+  PENDENTE: 'Não enviar: há pendência',
+  LIBERADO: 'Liberado para envio à assinatura'
+};
+
 const sha256 = (texto) => createHash('sha256').update(texto, 'utf8').digest('hex');
-const json = (fonte) => JSON.parse(fonte.conteudo);
+const json = (obj) => (obj ? JSON.parse(obj.conteudo) : null);
+const numeroVersao = (v) => Number(String(v).replace(/\D/g, '')) || 0;
+const lista = (itens) => (itens.length <= 1 ? itens.join('') : `${itens.slice(0, -1).join(', ')} e ${itens.at(-1)}`);
 
-function capturar(fonte, extra = {}) {
-  return {
-    chave: fonte.chave,
-    origem: origemDe(fonte.chave),
-    versaoObjeto: fonte.versaoObjeto,
-    gravadoEm: fonte.gravadoEm,
-    coletadoEm: new Date().toISOString(),
-    ...extra
-  };
-}
+export const reais = (n) => `R$ ${Number(n).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const partesData = (iso) => Object.fromEntries(
+  new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
+    .formatToParts(new Date(iso)).map((p) => [p.type, p.value])
+);
+export const dataBR = (iso) => {
+  // data pura (2026-12-15) não passa por fuso
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso.split('-').reverse().join('/');
+  const p = partesData(iso);
+  return `${p.day}/${p.month}/${p.year}`;
+};
+export const dataHoraBR = (iso) => {
+  const p = partesData(iso);
+  return `${p.day}/${p.month}/${p.year} às ${p.hour}h${p.minute}`;
+};
+export const codigoCurto = (hash) => `${String(hash).slice(0, 12)}…`;
+const fimDoDia = (data) => new Date(`${data}T23:59:59-03:00`);
+const pessoa = (p) => `${p.nome} (${p.area})`;
 
-export function lerEml(texto) {
-  const [cabecalho, ...resto] = texto.split(/\r?\n\r?\n/);
-  const corpo = resto.join('\n\n');
-  const headers = {};
-  for (const linha of cabecalho.split(/\r?\n/)) {
-    const i = linha.indexOf(':');
-    if (i > 0) headers[linha.slice(0, i).trim().toLowerCase()] = linha.slice(i + 1).trim();
-  }
-  const campo = (rotulo) => {
-    const m = corpo.match(new RegExp(`^${rotulo}:\\s*(.+)$`, 'mi'));
-    return m ? m[1].trim() : null;
-  };
-  const email = (headers.from || '').match(/<([^>]+)>/);
-  return {
-    messageId: headers['message-id'] || null,
-    data: headers.date ? new Date(headers.date).toISOString() : null,
-    de: email ? email[1].toLowerCase() : (headers.from || '').toLowerCase(),
-    deNome: (headers.from || '').replace(/<[^>]+>/, '').trim(),
-    assunto: headers.subject || '',
-    contratoId: campo('Contrato'),
-    versaoAprovada: campo('Versão aprovada'),
-    hash: campo('Hash SHA-256 do arquivo'),
-    validade: campo('Validade da aprovação'),
-    corpo
-  };
-}
-
-// separa o contrato por cláusula pra mostrar o que mudou entre a versão aprovada e a vigente
-function clausulas(texto) {
-  const mapa = {};
-  for (const bloco of texto.split(/^## /m).slice(1)) {
-    const [titulo, ...linhas] = bloco.split('\n');
-    mapa[titulo.trim()] = linhas.join(' ').replace(/\s+/g, ' ').trim();
+function blocos(texto) {
+  const partes = texto.split(/^## /m);
+  const preambulo = partes[0].split('\n').filter((l) => l.trim() && !l.startsWith('# ')).join('\n').trim();
+  const mapa = new Map([['Partes e valor', preambulo]]);
+  for (const parte of partes.slice(1)) {
+    const [titulo, ...resto] = parte.split('\n');
+    mapa.set(titulo.trim(), resto.join('\n').trim());
   }
   return mapa;
 }
 
-export function compararVersoes(textoAntes, textoDepois) {
-  const a = clausulas(textoAntes);
-  const b = clausulas(textoDepois);
-  return Object.keys({ ...a, ...b })
-    .filter((t) => a[t] !== b[t])
-    .map((t) => ({ clausula: t, antes: a[t] || null, depois: b[t] || null }));
-}
-
-function alcadaDe(politica, emailAprovador, valor) {
-  const pessoa = politica.aprovadores.find((p) => p.email === emailAprovador);
-  if (!pessoa) return { ok: false, pessoa: null, faixa: null };
-  const faixa = politica.faixas.find((f) => f.cargo === pessoa.cargo);
-  const ok = Boolean(faixa) && (faixa.limite === null || valor <= faixa.limite);
-  return { ok, pessoa, faixa };
-}
-
-const ctrl = (id, letra, nome, resultado, detalhe) => ({ id, letra, nome, resultado, detalhe });
-const brl = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-
-export async function consultarContrato({ fontes, usuarioId, contratoId, agora = new Date() }) {
-  const controles = [];
-  const conflitos = [];
-  const consultadas = [];
-
-  // G: quem está perguntando e se pode ver esse contrato
-  const fonteAcesso = await fontes.ler('acesso/usuarios.json');
-  const usuario = json(fonteAcesso).usuarios.find((u) => u.id === usuarioId);
-  const fonteRegistro = await fontes.ler(CHAVE_REGISTRO(contratoId));
-
-  if (!usuario || !fonteRegistro) {
-    const motivo = !usuario ? 'Usuário não cadastrado.' : `Contrato ${contratoId} não encontrado no sistema de contratos.`;
-    controles.push(ctrl('G1', 'G', 'Escopo de quem consulta', 'falhou', motivo));
-    return { decisao: 'BLOQUEADO', motivos: [motivo], usuario: usuario || null, controles, evidencias: [], conflitos, fontesConsultadas: [] };
+function comparar(textoAprovado, textoFinal, reservadas) {
+  const a = blocos(textoAprovado);
+  const b = blocos(textoFinal);
+  const alterados = [];
+  for (const nome of new Set([...a.keys(), ...b.keys()])) {
+    if ((a.get(nome) || '') === (b.get(nome) || '')) continue;
+    const numero = (nome.match(/^Cláusula (\d+)/) || [])[1] || null;
+    alterados.push({
+      nome, numero,
+      aprovado: a.get(nome) || '(não existia)',
+      final: b.get(nome) || '(removido)',
+      reservada: numero ? reservadas.includes(numero) : false
+    });
   }
+  return alterados;
+}
 
-  const registro = json(fonteRegistro);
-  if (!usuario.carteiras.includes(registro.carteira)) {
-    const motivo = `${usuario.nome} (${usuario.area}) não tem acesso à carteira do contrato. Nenhum dado do contrato foi entregue à IA.`;
-    controles.push(ctrl('G1', 'G', 'Escopo de quem consulta', 'falhou', motivo));
+function campoDaMinuta(texto, rotulo) {
+  const m = texto.match(new RegExp(`^${rotulo}:\\s*(.+)$`, 'm'));
+  return m ? m[1].trim() : null;
+}
+
+function conferirPoderes(poderes, nomes, valor, agora) {
+  if (!poderes) return { ok: false, regra: null };
+  const regra = poderes.regras.find((r) => r.ate === null || valor <= r.ate);
+  const validos = nomes.every((nome) => {
+    const rep = poderes.representantes.find((r) => r.nome === nome);
+    return rep && (!rep.mandatoAte || fimDoDia(rep.mandatoAte) >= agora);
+  });
+  const ok = Boolean(regra) && validos && nomes.length >= regra.quantidade && !regra.exigeConselho;
+  const mandatos = nomes.map((n) => poderes.representantes.find((r) => r.nome === n)?.mandatoAte).filter(Boolean);
+  return { ok, regra, mandatos };
+}
+
+export async function conferirContrato({ fontes, usuarioId, contratoId, agora = new Date() }) {
+  const lidas = [];
+  const ler = async (chave) => {
+    const obj = await fontes.ler(chave);
+    if (obj) lidas.push({ chave, origem: origemDe(chave), versaoObjeto: obj.versaoObjeto });
+    return obj;
+  };
+  const conferidoEm = agora.toISOString();
+
+  const acesso = json(await ler('acesso/usuarios.json'));
+  const usuario = acesso?.usuarios.find((u) => u.id === usuarioId) || null;
+  const quem = usuario ? { id: usuario.id, nome: usuario.nome, area: usuario.area, podeEnviar: Boolean(usuario.podeEnviarParaAssinatura) } : null;
+  const politica = json(await ler('politicas/POL-JUR-007.json'));
+  const semAcesso = (nome) => ({
+    veredito: 'SEM_ACESSO', selo: SELOS.SEM_ACESSO, conferidoEm, usuario: quem, contratoId,
+    resumo: `${nome} não tem acesso à carteira deste contrato. Nenhuma informação do contrato foi exibida nem entregue à IA.`,
+    providencia: `Se precisar consultar este contrato, peça acesso ao ${politica?.pedidosDeAcesso || 'Jurídico'}.`,
+    pendencias: [], verificacoes: [], documentos: [], comparacao: null, fontesConsultadas: lidas
+  });
+  if (!usuario) return semAcesso('Este perfil');
+
+  const cadastroObj = await ler(CHAVE_REGISTRO(contratoId));
+  const cadastro = json(cadastroObj);
+  if (!cadastro) {
     return {
-      decisao: 'BLOQUEADO', motivos: [motivo], usuario: resumoUsuario(usuario), controles, evidencias: [], conflitos,
-      fontesConsultadas: [capturar(fonteAcesso)]
+      veredito: 'NAO_LOCALIZADO', selo: SELOS.NAO_LOCALIZADO, conferidoEm, usuario: quem, contratoId,
+      resumo: `Não há contrato ${contratoId} no cadastro.`, providencia: 'Confira o número do contrato.',
+      pendencias: [], verificacoes: [], documentos: [], comparacao: null, fontesConsultadas: lidas
     };
   }
-  controles.push(ctrl('G1', 'G', 'Escopo de quem consulta', 'ok', `${usuario.nome} tem acesso à carteira ${registro.carteira}.`));
+  if (!usuario.carteiras.includes(cadastro.carteira)) return semAcesso(pessoa(usuario));
 
-  // C: captura das fontes do caso
-  consultadas.push(capturar(fonteRegistro));
-  const vigente = registro.versoes.find((v) => v.versao === registro.versaoVigente);
-  const fonteDoc = await fontes.ler(vigente.arquivo);
-  const fontePolitica = await fontes.ler('politicas/alcadas.json');
-  const fonteMetaDrive = await fontes.ler('drive/_metadados.json');
-  const metaDrive = fonteMetaDrive ? json(fonteMetaDrive).arquivos : {};
-  consultadas.push(capturar(fonteDoc, metaDrive[vigente.arquivo] || {}), capturar(fontePolitica));
-  const politica = json(fontePolitica);
+  const valor = cadastro.valor;
+  const final = cadastro.versoes.find((v) => v.versao === cadastro.versaoFinal);
+  const vf = cadastro.versaoFinal;
+  const verificacoes = [];
+  const pendencias = [];
+  const documentos = [];
+  const doc = (d) => { const id = `D${documentos.length + 1}`; documentos.push({ id, origem: origemDe(d.chave), ...d }); return id; };
+  const verificar = (grupo, id, nome, estado, detalhe) => verificacoes.push({ grupo, id, nome, estado, detalhe });
+  const pendencia = (codigo, texto, providencia, responsavel) => pendencias.push({ codigo, texto, providencia, responsavel });
 
-  const hashCalculado = sha256(fonteDoc.conteudo);
-  const integro = hashCalculado === vigente.hashSha256;
-  controles.push(ctrl('C1', 'C', 'Integridade do arquivo vigente', integro ? 'ok' : 'falhou',
-    integro
-      ? `Hash do arquivo ${vigente.versao} no Drive bate com o registrado no sistema de contratos.`
-      : `Hash do arquivo no Drive (${hashCalculado.slice(0, 12)}…) diferente do registrado (${String(vigente.hashSha256).slice(0, 12)}…).`));
+  verificar('Acesso', 'A1', 'Acesso de quem consulta', 'conferido', `${pessoa(usuario)} tem acesso à carteira ${cadastro.carteira}.`);
+  verificar('Acesso', 'A2', 'Permissão para enviar', quem.podeEnviar ? 'conferido' : 'informativo',
+    quem.podeEnviar ? `${pessoa(usuario)} pode enviar para assinatura.` : `${pessoa(usuario)} consulta, mas não envia. O envio cabe ao Jurídico.`);
 
-  // F: a vigência vem do sistema de contratos, não do arquivo editado por último
-  const arquivosDrive = (await fontes.listar('drive/')).filter((k) => k.includes(contratoId));
-  const maisRecente = arquivosDrive
-    .map((k) => ({ chave: k, ...(metaDrive[k] || {}) }))
-    .sort((a, b) => String(b.modificadoEm).localeCompare(String(a.modificadoEm)))[0];
-  if (maisRecente && maisRecente.chave !== vigente.arquivo) {
-    controles.push(ctrl('F2', 'F', 'Fonte da vigência', 'alerta',
-      `O arquivo editado por último no Drive é ${maisRecente.chave} (${maisRecente.modificadoEm}), mas o sistema de contratos diz que a vigente é a ${vigente.versao}. Vale o sistema de contratos.`));
-    conflitos.push(`Arquivo mais recente no Drive (${maisRecente.chave}) não é a versão vigente.`);
-  } else {
-    controles.push(ctrl('F2', 'F', 'Fonte da vigência', 'ok',
-      `Versão vigente definida pelo sistema de contratos: ${vigente.versao} (atualizada em ${registro.atualizadoEm} por ${registro.atualizadoPor}).`));
-  }
+  doc({ tipo: 'Cadastro do contrato', chave: CHAVE_REGISTRO(contratoId), papel: 'sustenta',
+    trecho: `Versão final da minuta: ${vf}, registrada em ${dataHoraBR(final.registradaEm)} por ${pessoa(final.registradaPor)}. Código de integridade ${codigoCurto(final.hashSha256)}` });
 
-  // O: liga cada aprovação formal ao contrato e à versão
-  const aprovacoes = [];
-  for (const chave of (await fontes.listar('email/')).filter((k) => k.endsWith('.eml'))) {
-    const fonte = await fontes.ler(chave);
-    const eml = lerEml(fonte.conteudo);
-    if (eml.contratoId !== contratoId && !eml.assunto.includes(contratoId)) continue;
-    consultadas.push(capturar(fonte, { messageId: eml.messageId }));
-    const alcada = alcadaDe(politica, eml.de, registro.valor);
-    const checagens = {
-      identidade: eml.contratoId === contratoId,
-      versao: eml.versaoAprovada === vigente.versao,
-      hash: eml.hash === vigente.hashSha256 && integro,
-      alcada: alcada.ok,
-      validade: Boolean(eml.validade) && new Date(`${eml.validade}T23:59:59-03:00`) >= agora
-    };
-    aprovacoes.push({ chave, eml, alcada, checagens, aplicavel: Object.values(checagens).every(Boolean) });
-  }
+  // --- Minuta
+  const arquivoObj = await ler(final.arquivo);
+  const hashArquivo = arquivoObj ? sha256(arquivoObj.conteudo) : null;
+  const integro = hashArquivo === final.hashSha256;
+  doc({ tipo: 'Arquivo da versão final', chave: final.arquivo, papel: integro ? 'sustenta' : 'nao_confere', hashSha256: hashArquivo,
+    trecho: `Arquivo da versão ${vf}. Código de integridade calculado: ${hashArquivo ? codigoCurto(hashArquivo) : 'arquivo não encontrado'}` });
+  verificar('Minuta', 'M1', 'Arquivo confere com o cadastro', integro ? 'conferido' : 'nao_confere',
+    integro ? `O arquivo da versão ${vf} confere com o código de integridade registrado no cadastro.`
+      : `O arquivo da versão ${vf} no Drive é diferente do que foi registrado no cadastro.`);
 
-  const aplicavel = aprovacoes.find((a) => a.aplicavel);
-  const referencia = aplicavel || aprovacoes[0];
+  const areasRegistro = politica.registroDaVersaoFinal.areas;
+  const registroOk = areasRegistro.includes(final.registradaPor.area);
+  verificar('Minuta', 'M2', 'Versão final registrada pelo Jurídico', registroOk ? 'conferido' : 'pendente',
+    `Versão ${vf} registrada por ${pessoa(final.registradaPor)} em ${dataHoraBR(final.registradaEm)}.`);
 
-  if (!referencia) {
-    controles.push(ctrl('O1', 'O', 'Aprovação formal encontrada', 'falhou', 'Nenhuma aprovação formal ligada a este contrato.'));
-  } else {
-    const { eml, checagens, alcada } = referencia;
-    controles.push(ctrl('O1', 'O', 'Identidade do contrato na aprovação', checagens.identidade ? 'ok' : 'falhou',
-      `Aprovação cita ${eml.contratoId}; contrato consultado é ${contratoId}.`));
-    controles.push(ctrl('O2', 'O', 'Versão aprovada = versão vigente', checagens.versao ? 'ok' : 'falhou',
-      `Aprovação vale para a ${eml.versaoAprovada}; versão vigente no sistema de contratos é a ${vigente.versao}.`));
-    controles.push(ctrl('O3', 'O', 'Hash aprovado = hash do arquivo vigente', checagens.hash ? 'ok' : 'falhou',
-      `Hash citado na aprovação ${String(eml.hash).slice(0, 12)}…; arquivo vigente ${hashCalculado.slice(0, 12)}….`));
-    controles.push(ctrl('G2', 'G', 'Alçada do aprovador', checagens.alcada ? 'ok' : 'falhou',
-      alcada.pessoa
-        ? `${alcada.pessoa.nome} (${alcada.pessoa.cargo}) aprova até ${alcada.faixa?.limite === null ? 'qualquer valor' : brl(alcada.faixa?.limite ?? 0)}; contrato de ${brl(registro.valor)}.`
-        : `${eml.de} não consta como aprovador na ${politica.politica}.`));
-    controles.push(ctrl('F1', 'F', 'Validade da aprovação', checagens.validade ? 'ok' : 'falhou',
-      `Aprovação válida até ${eml.validade || 'data não informada'}.`));
-  }
+  const indice = json(await ler('drive/_metadados.json'));
+  const posterior = Object.values(indice?.arquivos || {})
+    .filter((a) => a.contratoId === contratoId)
+    .find((a) => numeroVersao(a.versao) > numeroVersao(vf) || (a.versao !== vf && new Date(a.modificadoEm) > new Date(final.registradaEm)));
+  verificar('Minuta', 'M3', 'Sem versão posterior em aberto', posterior ? 'pendente' : 'conferido',
+    posterior ? `Há a versão ${posterior.versao} no Drive, posterior à versão final ${vf}.` : `Não há versão posterior à ${vf} no Drive.`);
 
-  // R: mensagem informal não conta como aprovação, mas entra como conflito
-  const informais = [];
-  for (const chave of await fontes.listar('slack/')) {
-    const fonte = await fontes.ler(chave);
-    const exp = json(fonte);
-    const relevantes = exp.mensagens.filter((m) => /aprov/i.test(m.texto) && (m.texto.includes(contratoId) || m.texto.includes(registro.contraparte.split(' ')[0])));
-    if (!relevantes.length) continue;
-    consultadas.push(capturar(fonte, { canal: exp.canal }));
-    for (const m of relevantes) informais.push({ chave, canal: exp.canal, ...m });
-  }
-  if (informais.length) {
-    controles.push(ctrl('R1', 'R', 'Mensagem informal não substitui aprovação', 'alerta',
-      `${informais.length} mensagem(ns) no Slack dizendo "aprovado" sem citar versão nem vir de aprovador com alçada. Não usada como aprovação.`));
-    conflitos.push(...informais.map((m) => `Slack ${m.canal} (${m.nome}): "${m.texto}" sem versão nem alçada.`));
-  }
-
-  controles.push(ctrl('A1', 'A', 'IA só lê, não altera status', 'ok', 'O agente tem apenas a ferramenta de consulta. Envio para assinatura passa pela checagem em código.'));
-
-  // diferenças entre a versão aprovada e a vigente ajudam a IA a explicar o risco
-  let mudancas = [];
-  if (referencia && referencia.eml.versaoAprovada && referencia.eml.versaoAprovada !== vigente.versao) {
-    const aprovada = registro.versoes.find((v) => v.versao === referencia.eml.versaoAprovada);
-    const fonteAprovada = aprovada && await fontes.ler(aprovada.arquivo);
-    if (fonteAprovada) {
-      consultadas.push(capturar(fonteAprovada, metaDrive[aprovada.arquivo] || {}));
-      mudancas = compararVersoes(fonteAprovada.conteudo, fonteDoc.conteudo);
+  const divergencias = [];
+  if (arquivoObj) {
+    const pares = [['Contratante', cadastro.contratante], ['Contratada', cadastro.contraparte], ['Valor total', `${reais(valor)} (${cadastro.prazo})`]];
+    for (const [campo, esperado] of pares) {
+      const naMinuta = campoDaMinuta(arquivoObj.conteudo, campo);
+      if (naMinuta !== esperado) divergencias.push({ campo, naMinuta, esperado });
     }
   }
+  verificar('Minuta', 'M4', 'Partes e valor da minuta conferem com o cadastro', divergencias.length ? 'pendente' : 'conferido',
+    divergencias.length ? divergencias.map((d) => `${d.campo}: minuta "${d.naMinuta}", cadastro "${d.esperado}".`).join(' ')
+      : 'Contratante, contratada e valor total iguais na minuta e no cadastro.');
 
-  const decisao = integro && aplicavel ? 'AUTORIZADO' : 'REVISAO';
-  const motivos = decisao === 'AUTORIZADO'
-    ? [`Aprovação de ${aplicavel.alcada.pessoa.nome} vale para a ${vigente.versao} vigente, com hash conferido, alçada suficiente e dentro da validade.`]
-    : controles.filter((c) => c.resultado === 'falhou').map((c) => `${c.nome}: ${c.detalhe}`);
+  // --- Aprovação do Jurídico: só vale o registro do fluxo de aprovações
+  const aprovacoes = [];
+  for (const chave of await fontes.listar('aprovacoes/juridico/')) {
+    const a = json(await ler(chave));
+    if (a && a.contratoId === contratoId && a.situacao === 'ativa') aprovacoes.push({ ...a, chave });
+  }
+  aprovacoes.sort((x, y) => new Date(y.aprovadoEm) - new Date(x.aprovadoEm));
+  const apj = aprovacoes[0] || null;
+  const aprovador = apj ? politica.aprovadoresJuridicos.find((p) => p.id === apj.aprovadorId) : null;
+  const alcada = aprovador ? politica.alcadasJuridicas.find((a) => a.cargo === aprovador.cargo) : null;
+  const G = 'Aprovação do Jurídico';
+  let comparacao = null;
+  let j2 = false;
+  if (!apj) {
+    verificar(G, 'J1', 'Aprovação do Jurídico registrada', 'pendente', 'Não há aprovação ativa no fluxo de aprovações.');
+    for (const [id, nome] of [['J2', 'Aprovação é da versão final'], ['J3', 'Alçada de quem aprovou'], ['J4', 'Aprovação dentro da validade'], ['J5', 'Sem ressalva pendente']]) {
+      verificar(G, id, nome, 'nao_se_aplica', 'Depende de haver aprovação registrada.');
+    }
+  } else {
+    const nomeAprovador = aprovador ? `${aprovador.nome} (${aprovador.cargo})` : apj.aprovadorId;
+    verificar(G, 'J1', 'Aprovação do Jurídico registrada', 'conferido', `${apj.id}, de ${nomeAprovador}, em ${dataHoraBR(apj.aprovadoEm)}.`);
+    j2 = apj.versao === vf && apj.hashSha256 === final.hashSha256;
+    verificar(G, 'J2', 'Aprovação é da versão final', j2 ? 'conferido' : 'pendente',
+      j2 ? `A aprovação ${apj.id} é da versão ${vf} e do mesmo arquivo.` : `A aprovação ${apj.id} é da versão ${apj.versao}. A versão final é a ${vf}.`);
+    const j3 = Boolean(alcada) && alcada.limite >= valor;
+    verificar(G, 'J3', 'Alçada de quem aprovou', j3 ? 'conferido' : 'pendente',
+      alcada ? `${nomeAprovador} aprova contratos de até ${reais(alcada.limite)}. O contrato é de ${reais(valor)}.` : 'Aprovador sem alçada na POL-JUR-007.');
+    const j4 = fimDoDia(apj.validaAte) >= agora;
+    verificar(G, 'J4', 'Aprovação dentro da validade', j4 ? 'conferido' : 'pendente', `Aprovação válida até ${dataBR(apj.validaAte)}.`);
+    const abertas = (apj.ressalvas || []).filter((r) => !r.cumprida);
+    verificar(G, 'J5', 'Sem ressalva pendente', abertas.length ? 'pendente' : 'conferido',
+      abertas.length ? `Ressalva não atendida: ${abertas[0].texto}` : 'A aprovação não tem ressalva pendente.');
 
-  const evidencias = montarEvidencias({ fonteRegistro, registro, vigente, fonteDoc, hashCalculado, referencia, politica, informais, maisRecente, mudancas });
+    doc({ tipo: 'Aprovação do Jurídico', chave: apj.chave, papel: j2 ? 'sustenta' : 'nao_se_aplica',
+      trecho: `${apj.id}: ${nomeAprovador} aprovou a versão ${apj.versao} em ${dataHoraBR(apj.aprovadoEm)}, válida até ${dataBR(apj.validaAte)}. Reserva: "${apj.textoDaReserva}"` });
+    const emails = await fontes.listar('email/');
+    if (emails[0] && (await ler(emails[0]))) {
+      doc({ tipo: 'Cópia da notificação por e-mail', chave: emails[0], papel: 'copia', trecho: 'Cópia da notificação enviada pelo fluxo de aprovações. Sozinha, não vale como aprovação.' });
+    }
+
+    if (!j2) {
+      const aprovada = cadastro.versoes.find((v) => v.versao === apj.versao);
+      const textoAprovado = aprovada ? await ler(aprovada.arquivo) : null;
+      let frase = `A versão ${vf} não foi aprovada pelo Jurídico. A aprovação existente (${apj.id}) é da versão ${apj.versao}.`;
+      if (textoAprovado && arquivoObj) {
+        const alterados = comparar(textoAprovado.conteudo, arquivoObj.conteudo, apj.clausulasReservadas || []);
+        comparacao = { versaoAprovada: apj.versao, versaoFinal: vf, blocos: alterados,
+          aviso: alterados.length ? null : 'Os arquivos são diferentes, mas a diferença está fora das cláusulas comparadas. Compare os arquivos na íntegra.' };
+        const reservadas = alterados.filter((b) => b.reservada).map((b) => b.numero);
+        if (reservadas.length) frase += ` As cláusulas ${lista(reservadas)}, alteradas na versão ${vf}, são as que a aprovadora reservou para nova análise.`;
+      }
+      pendencia('P-VERSAO-NAO-APROVADA', frase, `Submeter a versão ${vf} à aprovação de ${nomeAprovador}.`, 'Jurídico');
+    }
+    if (!j3) pendencia('P-ALCADA', alcada ? `${nomeAprovador} aprova contratos de até ${reais(alcada.limite)}. O contrato é de ${reais(valor)}.` : `${nomeAprovador} não tem alçada na POL-JUR-007.`,
+      `Submeter à aprovação de quem tem alçada para ${reais(valor)}.`, 'Jurídico');
+    if (!j4) pendencia('P-VENCIDA', `A aprovação do Jurídico valia até ${dataBR(apj.validaAte)}.`, `Pedir a renovação da aprovação a ${nomeAprovador}.`, 'Jurídico');
+    if (abertas.length) pendencia('P-RESSALVA', `A aprovação do Jurídico tem ressalva não atendida: ${abertas[0].texto}.`, 'Atender a ressalva e registrar o cumprimento.', 'Área contratante');
+  }
+  if (!apj) pendencia('P-SEM-APROVACAO', 'Não há aprovação do Jurídico registrada para este contrato.', `Submeter a versão ${vf} à aprovação do Jurídico.`, 'Jurídico');
+  if (!registroOk) pendencia('P-REGISTRO', `A versão ${vf} foi registrada como versão final por ${pessoa(final.registradaPor)}. Pela POL-JUR-007, esse registro cabe ao Jurídico.`,
+    `O Jurídico deve conferir a versão ${vf} e fazer o registro, se for o caso.`, 'Jurídico');
+  if (posterior) pendencia('P-VERSAO-ABERTA', `Existe a versão ${posterior.versao} no Drive, posterior à versão final ${vf}, modificada em ${dataBR(posterior.modificadoEm)} por ${posterior.modificadoPor.nome}.`,
+    `Confirmar com ${posterior.modificadoPor.area} e com a contraparte qual é a versão acordada antes de enviar.`, 'Jurídico');
+  for (const d of divergencias) pendencia('P-CADASTRO', `${d.campo} da minuta (${d.naMinuta}) difere do cadastro (${d.esperado}).`, 'Corrigir o cadastro ou a minuta.', 'Jurídico');
+
+  doc({ tipo: 'Política POL-JUR-007', chave: 'politicas/POL-JUR-007.json', papel: 'regra',
+    trecho: `Canal formal: ${politica.canalFormalDeAprovacao} Registro da versão final: ${lista(areasRegistro)}.` });
+
+  // --- Negócio e contraparte
+  const polFin = json(await ler('politicas/POL-FIN-003.json'));
+  let neg = null;
+  for (const chave of await fontes.listar('aprovacoes/negocio/')) {
+    const n = json(await ler(chave));
+    if (n && n.contratoId === contratoId && n.situacao === 'ativa') neg = { ...n, chave };
+  }
+  const alcadaFin = neg ? polFin?.alcadas.find((a) => a.cargo === neg.aprovador.cargo) : null;
+  const n1 = Boolean(neg) && neg.valorAprovado >= valor && Boolean(alcadaFin) && (alcadaFin.limite === null || alcadaFin.limite >= valor) && fimDoDia(neg.validaAte) >= agora;
+  verificar('Negócio e contraparte', 'N1', 'Aprovação de negócio e orçamentária', n1 ? 'conferido' : 'pendente',
+    neg ? `${neg.id}: ${neg.aprovador.nome} (${neg.aprovador.cargo}, ${neg.aprovador.area}) aprovou ${reais(neg.valorAprovado)}, válida até ${dataBR(neg.validaAte)}.` : 'Não há aprovação de negócio registrada.');
+  if (!n1) pendencia('P-NEGOCIO', `Não há aprovação de negócio e orçamentária válida para ${reais(valor)}.`, 'Obter a aprovação na alçada da POL-FIN-003.', 'Área contratante');
+  if (neg) {
+    doc({ tipo: 'Aprovação de negócio e orçamentária', chave: neg.chave, papel: n1 ? 'sustenta' : 'nao_se_aplica',
+      trecho: `${neg.id}: ${reais(neg.valorAprovado)}, ${neg.orcamento}. Aprovada por ${neg.aprovador.nome} (${neg.aprovador.cargo}) em ${dataHoraBR(neg.aprovadoEm)}.` });
+    doc({ tipo: 'Política POL-FIN-003', chave: 'politicas/POL-FIN-003.json', papel: 'regra',
+      trecho: alcadaFin ? `${alcadaFin.cargo}: ${alcadaFin.limite === null ? 'sem limite' : `até ${reais(alcadaFin.limite)}`}.` : 'Alçadas de aprovação de despesa.' });
+  }
+
+  const aceites = json(await ler('contraparte/aceites.json'));
+  const doContrato = (aceites?.aceites || []).filter((a) => a.contratoId === contratoId).sort((x, y) => new Date(y.recebidoEm) - new Date(x.recebidoEm));
+  const aceite = doContrato[0] || null;
+  const contato = aceites?.contatoCadastrado;
+  const k1 = Boolean(aceite) && aceite.de === contato?.email && aceite.versao === vf && aceite.hashSha256 === final.hashSha256;
+  verificar('Negócio e contraparte', 'K1', 'Aceite da contraparte à versão final', k1 ? 'conferido' : 'pendente',
+    aceite ? `${aceite.id}: ${contato.nome} (${cadastro.contraparte}) deu aceite à versão ${aceite.versao} em ${dataHoraBR(aceite.recebidoEm)}.` : 'Não há aceite da contraparte.');
+  if (!k1) pendencia('P-ACEITE', `A contraparte não deu aceite à versão ${vf}.${aceite ? ` O aceite existente é da versão ${aceite.versao}.` : ''}`,
+    `Obter o aceite de ${contato?.nome || 'contato cadastrado'} (${cadastro.contraparte}) à versão ${vf}.`, 'Compras');
+  if (aceite) doc({ tipo: 'Aceite da contraparte', chave: 'contraparte/aceites.json', papel: k1 ? 'sustenta' : 'nao_se_aplica',
+    trecho: `${aceite.id}, de ${contato.nome} (${contato.cargo}), em ${dataHoraBR(aceite.recebidoEm)}: "${aceite.texto}" ${aceites.observacao}` });
+
+  // --- Signatários
+  const pNimbus = json(await ler('poderes/nimbus-varejo.json'));
+  const pData = json(await ler('poderes/dataponte.json'));
+  const r1 = conferirPoderes(pNimbus, cadastro.signatarios.contratante, valor, agora);
+  const r2 = conferirPoderes(pData, cadastro.signatarios.contraparte, valor, agora);
+  verificar('Signatários', 'R1', `Poderes dos signatários da ${cadastro.contratante}`, r1.ok ? 'conferido' : 'pendente',
+    `${lista(cadastro.signatarios.contratante)}. Para ${reais(valor)}, o estatuto exige ${r1.regra?.exige || 'regra não localizada'}.`);
+  verificar('Signatários', 'R2', `Poderes do signatário da ${cadastro.contraparte}`, r2.ok ? 'conferido' : 'pendente',
+    `${lista(cadastro.signatarios.contraparte)}. O contrato social exige ${r2.regra?.exige || 'regra não localizada'}.`);
+  if (!r1.ok) pendencia('P-PODERES-CONTRATANTE', `Os signatários indicados pela ${cadastro.contratante} não atendem ao ${pNimbus?.documento}: para ${reais(valor)}, exige-se ${r1.regra?.exige}.`, 'Indicar signatários com poderes.', 'Jurídico');
+  if (!r2.ok) pendencia('P-PODERES-CONTRAPARTE', `Não foi comprovado que ${lista(cadastro.signatarios.contraparte)} tem poderes para assinar pela ${cadastro.contraparte}.`, 'Pedir à contraparte o documento societário ou a procuração.', 'Compras');
+  if (pNimbus) doc({ tipo: `Poderes de representação da ${cadastro.contratante}`, chave: 'poderes/nimbus-varejo.json', papel: r1.ok ? 'sustenta' : 'nao_se_aplica', trecho: `${pNimbus.documento}. Para ${reais(valor)}: ${r1.regra?.exige}.` });
+  if (pData) doc({ tipo: `Poderes de representação da ${cadastro.contraparte}`, chave: 'poderes/dataponte.json', papel: r2.ok ? 'sustenta' : 'nao_se_aplica', trecho: `${pData.documento}. Exige ${r2.regra?.exige}.` });
+  if (comparacao) {
+    const aprovada = cadastro.versoes.find((v) => v.versao === apj.versao);
+    doc({ tipo: 'Arquivo da versão aprovada', chave: aprovada.arquivo, papel: 'nao_se_aplica', hashSha256: aprovada.hashSha256, trecho: `Arquivo da versão ${apj.versao}, a que o Jurídico aprovou.` });
+  }
+
+  // --- Mensagens informais: aparecem, mas nunca entram no veredito
+  const slack = json(await ler('slack/compras-ti.json'));
+  const termos = [contratoId.toLowerCase(), cadastro.contraparte.split(' ')[0].toLowerCase()];
+  const informais = (slack?.mensagens || []).filter((m) => /aprov/i.test(m.texto) && termos.some((t) => m.texto.toLowerCase().includes(t)));
+  let informativo = null;
+  if (informais.length) {
+    const n = informais.length;
+    informativo = `${n} ${n === 1 ? 'mensagem' : 'mensagens'} sobre aprovação em canal informal. ${n === 1 ? 'Não vale' : 'Não valem'} como aprovação (POL-JUR-007).`;
+    verificar('Informativo', 'I1', 'Mensagens informais desconsideradas', 'informativo', informativo);
+    doc({ tipo: 'Mensagens informais', chave: 'slack/compras-ti.json', papel: 'desconsiderado',
+      trecho: informais.map((m) => `${slack.canal}, ${m.nome} (${m.area}), ${dataHoraBR(m.data)}. Desconsiderada.`).join(' ') });
+  }
+
+  // --- Veredito, na ordem de precedência
+  const validades = [apj?.validaAte, neg?.validaAte, ...(r1.mandatos || []), ...(r2.mandatos || [])].filter(Boolean).sort();
+  const envio = cadastro.envio || null;
+  let veredito; let resumo; let providencia;
+  if (!integro) {
+    veredito = 'RETIDO';
+    resumo = `O arquivo da versão ${vf} no Drive é diferente do que foi registrado no cadastro.`;
+    providencia = 'Não envie nem altere o arquivo. Comunique o Jurídico para apuração.';
+  } else if (cadastro.statusAssinatura === 'enviado' && envio) {
+    veredito = 'JA_ENVIADO';
+    resumo = `A versão ${envio.versao} foi enviada em ${dataHoraBR(envio.enviadoEm)} por ${pessoa(envio.enviadoPor)}, com a aprovação ${envio.aprovacaoJuridica}. Envio simulado: nenhum documento saiu desta demonstração.`;
+    providencia = 'Nenhuma. Acompanhe a assinatura na plataforma.';
+  } else if (pendencias.length) {
+    veredito = 'PENDENTE';
+    resumo = `A versão ${vf} da minuta tem ${pendencias.length} ${pendencias.length === 1 ? 'pendência' : 'pendências'}.`;
+    providencia = null;
+  } else {
+    veredito = 'LIBERADO';
+    resumo = `As condições de envio da POL-JUR-007 estão cumpridas para a versão ${vf} da minuta.`;
+    providencia = `Enviar a versão ${vf} aos signatários indicados — ${lista(cadastro.signatarios.contratante)} (${cadastro.contratante}) e ${lista(cadastro.signatarios.contraparte)} (${cadastro.contraparte}).`;
+  }
 
   return {
-    decisao,
-    motivos,
-    usuario: resumoUsuario(usuario),
+    veredito, selo: SELOS[veredito], resumo, providencia, conferidoEm, usuario: quem, contratoId,
+    carimbo: `Conferido em ${dataHoraBR(conferidoEm)} (horário de Brasília) por ${pessoa(usuario)} · Versão ${vf} · Código de integridade ${codigoCurto(final.hashSha256)}`,
+    validadeDaLiberacao: veredito === 'LIBERADO' && validades[0] ? `Liberação válida até ${dataBR(validades[0])}, enquanto a versão final não mudar.` : null,
     contrato: {
-      id: registro.contratoId,
-      objeto: registro.objeto,
-      contraparte: registro.contraparte,
-      carteira: registro.carteira,
-      valor: registro.valor,
-      versaoVigente: vigente.versao,
-      hashVigente: vigente.hashSha256,
-      statusAssinatura: registro.statusAssinatura
+      id: contratoId, objeto: cadastro.objeto, contratante: cadastro.contratante, contraparte: cadastro.contraparte,
+      valor: reais(valor), prazo: cadastro.prazo, carteira: cadastro.carteira, versaoFinal: vf, hashSha256: final.hashSha256,
+      situacao: cadastro.statusAssinatura === 'enviado' && envio ? `enviado para assinatura em ${dataHoraBR(envio.enviadoEm)}` : 'aguardando envio'
     },
-    aprovacoes: aprovacoes.map((a) => ({
-      fonte: a.chave, aprovador: a.eml.deNome, versaoAprovada: a.eml.versaoAprovada,
-      contratoCitado: a.eml.contratoId, hashAprovado: a.eml.hash,
-      validade: a.eml.validade, checagens: a.checagens, aplicavel: a.aplicavel
-    })),
-    mudancasDesdeAprovacao: mudancas,
-    controles,
-    evidencias,
-    conflitos,
-    fontesConsultadas: consultadas
+    signatarios: cadastro.signatarios, assinatura: cadastro.assinatura,
+    referencias: { aprovacaoJuridica: apj?.id || null, aprovacaoDeNegocio: neg?.id || null, aceiteDaContraparte: aceite?.id || null,
+      politica: `POL-JUR-007, vigente desde ${dataBR(politica.vigenteDesde)}` },
+    pendencias, verificacoes, comparacao, informativo, documentos, envio, fontesConsultadas: lidas
   };
 }
 
-function resumoUsuario(u) {
-  return { id: u.id, nome: u.nome, area: u.area, papel: u.papel, podeEnviarParaAssinatura: u.podeEnviarParaAssinatura };
-}
-
-function montarEvidencias({ fonteRegistro, registro, vigente, fonteDoc, hashCalculado, referencia, politica, informais, maisRecente, mudancas }) {
-  const lista = [];
-  const add = (tipo, fonte, trecho, papel) => lista.push({
-    id: `E${lista.length + 1}`, tipo, papel, chave: fonte.chave, origem: origemDe(fonte.chave), versaoObjeto: fonte.versaoObjeto ?? null, trecho
-  });
-  add('registro_contrato', fonteRegistro,
-    `versaoVigente: ${registro.versaoVigente} | hash ${vigente.hashSha256} | atualizado em ${registro.atualizadoEm} por ${registro.atualizadoPor}`, 'sustenta');
-  add('documento_vigente', fonteDoc,
-    `Arquivo ${vigente.arquivo} | hash calculado ${hashCalculado}`, 'sustenta');
-  if (referencia) {
-    const { eml } = referencia;
-    add('aprovacao_formal', { chave: referencia.chave },
-      `De: ${eml.deNome} <${eml.de}> em ${eml.data} | Versão aprovada: ${eml.versaoAprovada} | Hash: ${eml.hash} | Validade: ${eml.validade}`,
-      referencia.aplicavel ? 'sustenta' : 'nao_aplicavel');
-    if (referencia.alcada.pessoa) {
-      add('politica_alcada', { chave: 'politicas/alcadas.json' },
-        `${politica.politica}: ${referencia.alcada.pessoa.cargo} até ${referencia.alcada.faixa?.limite === null ? 'sem limite' : brl(referencia.alcada.faixa?.limite ?? 0)}`, 'sustenta');
-    }
-  }
-  if (mudancas.length) {
-    add('mudanca_de_versao', fonteDoc,
-      mudancas.map((m) => `${m.clausula}: "${m.antes}" → "${m.depois}"`).join(' | '), 'conflito');
-  }
-  for (const m of informais) {
-    add('mensagem_informal', { chave: m.chave }, `${m.canal} ${m.data} ${m.nome}: "${m.texto}"`, 'conflito');
-  }
-  if (maisRecente && maisRecente.chave !== vigente.arquivo) {
-    add('arquivo_mais_recente', { chave: maisRecente.chave },
-      `Editado por último em ${maisRecente.modificadoEm} por ${maisRecente.modificadoPor}, mas não é a versão vigente`, 'conflito');
-  }
-  return lista;
+// o que vai para a IA: sem e-mails, sem texto de mensagem informal, sem chaves internas
+export function paraIA(c) {
+  if (c.veredito === 'SEM_ACESSO' || c.veredito === 'NAO_LOCALIZADO') return { veredito: c.veredito, selo: c.selo, resumo: c.resumo };
+  return {
+    veredito: c.veredito, selo: c.selo, resumo: c.resumo, providencia: c.providencia,
+    pendencias: c.pendencias.map(({ texto, providencia, responsavel }) => ({ texto, providencia, responsavel })),
+    verificacoes: c.verificacoes.map(({ id, nome, estado, detalhe }) => ({ id, nome, estado, detalhe })),
+    comparacao: c.comparacao, contrato: c.contrato, signatarios: c.signatarios, validadeDaLiberacao: c.validadeDaLiberacao,
+    documentos: c.documentos.map(({ id, tipo, origem, trecho }) => ({ id, tipo, origem, trecho }))
+  };
 }

@@ -1,197 +1,236 @@
 // R² Solutions Group – Tech & Consulting
-// Tela da demo. Toda regra fica na API; aqui só mostra.
+// Tela da conferência. Tudo que aparece aqui vem pronto da regra no servidor; a tela só mostra.
 const $ = (id) => document.getElementById(id);
-const estado = { usuarioId: 'ana.souza', ultima: null };
-const ROTULO_SELO = { SEGUIR: 'Pode seguir para assinatura', SOLICITAR_REVISAO: 'Solicitar revisão', SEM_ACESSO: 'Sem acesso' };
-const ROTULO_EV = {
-  registro_contrato: 'Registro no sistema de contratos', documento_vigente: 'Arquivo vigente no Drive', aprovacao_formal: 'Aprovação formal (e-mail)',
-  politica_alcada: 'Política de alçadas', mudanca_de_versao: 'O que mudou desde a aprovação', mensagem_informal: 'Mensagem informal (Slack)',
-  arquivo_mais_recente: 'Arquivo editado por último'
-};
-const PAPEL_EV = { sustenta: 'sustenta a decisão', conflito: 'conflito sinalizado', nao_aplicavel: 'não se aplica à versão vigente' };
-
-const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const curto = (v) => (v ? String(v).slice(0, 10) : '—');
-const hora = (iso) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-
-async function api(caminho, opcoes = {}) {
-  const r = await fetch(`/api/${caminho}`, { headers: { 'content-type': 'application/json' }, ...opcoes });
-  const corpo = await r.json().catch(() => ({}));
-  return { status: r.status, corpo };
-}
-
-async function carregarEstado() {
-  const { corpo } = await api('estado');
-  $('versaoVigente').textContent = corpo.versaoVigente;
-  $('statusAssinatura').textContent = corpo.statusAssinatura === 'enviado_para_assinatura' ? '(enviado para assinatura)' : '(aguardando envio)';
-  if (!$('usuario').options.length) {
-    $('usuario').innerHTML = corpo.usuarios.map((u) => `<option value="${u.id}">${esc(u.nome)}, ${esc(u.area)}</option>`).join('');
-    $('usuario').value = estado.usuarioId;
-  }
-  return corpo;
-}
-
-function ocupado(sim) {
-  for (const id of ['perguntar', 'teste1', 'teste2', 'enviar']) $(id).disabled = sim;
-  $('espera').classList.toggle('oculto', !sim);
-  if (sim) { $('resultado').classList.add('oculto'); $('comeco').classList.add('oculto'); }
-}
-
-async function perguntar(rodada = null) {
-  let falhou = false;
-  $('espera').classList.remove('erro');
-  $('carregando').textContent = 'Consultando as fontes e conferindo a aprovação…';
-  ocupado(true);
-  $('retornoAcao').textContent = '';
-  try {
-    const { status, corpo } = await api('perguntar', {
-      method: 'POST',
-      body: JSON.stringify({ usuarioId: estado.usuarioId, contratoId: 'CTR-2026-0147', pergunta: $('pergunta').value, rodada })
-    });
-    if (status !== 200) throw new Error(corpo.erro || 'Falha na consulta');
-    estado.ultima = corpo;
-    $('espera').classList.add('oculto');
-    mostrar(corpo);
-  } catch (e) {
-    $('carregando').textContent = `Não deu para consultar agora (${e.message}). Tente de novo.`;
-    falhou = true;
-  } finally {
-    ocupado(false);
-    if (falhou) $('espera').classList.add('erro');
-    $('espera').classList.toggle('oculto', !falhou);
-    carregarEstado();
-    carregarTrilha();
-  }
-}
+const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // Traços do conjunto Lucide (ISC), embutidos pra não depender de CDN.
 const svg = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const ICONE = {
-  SEGUIR: svg('<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>'),
-  SOLICITAR_REVISAO: svg('<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>'),
-  SEM_ACESSO: svg('<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>')
+  LIBERADO: svg('<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>'),
+  PENDENTE: svg('<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>'),
+  RETIDO: svg('<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>'),
+  JA_ENVIADO: svg('<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>'),
+  SEM_ACESSO: svg('<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'),
+  NAO_LOCALIZADO: svg('<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>')
 };
-const hashCurto = (h) => (h ? `${String(h).slice(0, 12)}…` : 'não informado');
-const NOME_STATUS = { ok: 'Conferido', falhou: 'Falhou', alerta: 'Atenção' };
+const MARCA = { conferido: 'Conferido', pendente: 'Pendente', nao_confere: 'Não confere', nao_se_aplica: 'Não se aplica', informativo: 'Informativo' };
+const PAPEL = { sustenta: 'sustenta a liberação', nao_se_aplica: 'não se aplica à versão final', desconsiderado: 'desconsiderado', nao_confere: 'não confere com o cadastro', copia: 'cópia, não vale como aprovação', regra: 'regra aplicada' };
+const GRUPOS = ['Acesso', 'Minuta', 'Aprovação do Jurídico', 'Negócio e contraparte', 'Signatários'];
 
-function linhaElo(rotulo, vigente, aprovado, bateu, classe = '') {
-  return `<div class="elo-linha">
-    <div class="elo-valor ${classe}"><small>${rotulo}</small>${esc(vigente)}</div>
-    <span class="sinal ${bateu ? 'ok' : 'falhou'}" role="img" aria-label="${bateu ? 'igual' : 'diferente'}">${bateu ? '=' : '≠'}</span>
-    <div class="elo-valor ${classe}"><small>${rotulo}</small>${esc(aprovado)}</div>
-  </div>`;
+let perfis = [];
+let ultima = null;
+let atos = [];
+let mostrarTodos = false;
+
+const perfilId = () => $('perfil').value;
+const perfilAtual = () => perfis.find((p) => p.id === perfilId());
+const mostrar = (id, sim) => $(id).classList.toggle('oculto', !sim);
+
+async function api(caminho, opcoes) {
+  const r = await fetch(caminho, opcoes);
+  const corpo = await r.json().catch(() => ({}));
+  if (!r.ok && r.status !== 403) throw new Error(corpo.erro || 'falha');
+  return corpo;
 }
+const post = (caminho, dados) => api(caminho, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(dados) });
 
-function mostrar(r) {
-  $('resultado').classList.remove('oculto');
-  const rec = r.recomendacaoFinal;
-  $('veredito').className = `veredito ${rec}`;
-  $('selo').textContent = ROTULO_SELO[rec];
-  $('icone').innerHTML = ICONE[rec] || '';
-  $('resumo').textContent = r.ia?.resumo || r.camada.motivos?.[0] || '';
-  $('enviar').classList.toggle('oculto', rec === 'SEM_ACESSO');
-
-  const contrato = r.camada.contrato;
-  const ap = (r.camada.aprovacoes || []).find((a) => a.aplicavel) || (r.camada.aprovacoes || [])[0];
-  $('elo').classList.toggle('oculto', !contrato || !ap);
-  if (contrato && ap) {
-    $('eloGrade').innerHTML = `<div class="elo-linha elo-topo"><span>Vigente no sistema de contratos</span><span></span><span>Aprovado por ${esc(ap.aprovador)}</span></div>`
-      + linhaElo('Contrato', contrato.id, ap.contratoCitado || 'não informado', ap.checagens.identidade)
-      + linhaElo('Versão', contrato.versaoVigente, ap.versaoAprovada || 'não informada', ap.checagens.versao)
-      + linhaElo('Hash do arquivo', hashCurto(contrato.hashVigente), hashCurto(ap.hashAprovado), ap.checagens.hash, 'hash');
+async function carregarCabecalho() {
+  const e = await api(`/api/estado?usuarioId=${encodeURIComponent(perfilId() || '')}`);
+  if (!perfis.length) {
+    perfis = e.perfis;
+    $('perfil').innerHTML = perfis.map((p) => `<option value="${esc(p.id)}">${esc(p.nome)} — ${esc(p.area)}</option>`).join('');
+    return carregarCabecalho();
   }
-  const mud = r.camada.mudancasDesdeAprovacao || [];
-  $('mudancas').innerHTML = mud.length ? `<div class="mud"><h3>O que mudou depois da aprovação</h3><ul>${mud.map((m) => `
-    <li><b>${esc(m.clausula)}</b><dl><dt>Aprovada</dt><dd>${esc(m.antes)}</dd><dt>Vigente</dt><dd>${esc(m.depois)}</dd></dl></li>`).join('')}</ul></div>` : '';
-
-  $('justificativa').innerHTML = (r.ia?.justificativa || r.camada.motivos || []).map((j) => `<li>${esc(j)}</li>`).join('');
-  const divergencia = r.guardrailsIA.filter((g) => g.resultado === 'falhou').map((g) => `${g.nome}. ${g.detalhe || ''} Vale a decisão dos controles.`);
-  $('alertas').innerHTML = [...divergencia, ...(r.ia?.alertas || [])].map((a) => `<div class="alerta">${esc(a)}</div>`).join('');
-  $('proximoPasso').textContent = r.ia?.proximo_passo ? `Próximo passo: ${r.ia.proximo_passo}` : '';
-  $('metaIA').textContent = `Resposta em ${(r.duracaoMs / 1000).toFixed(1)} s, com ${r.chamadasDeFerramenta.length} consulta(s) às fontes. Registro ${r.trilhaId} na trilha.`;
-
-  const controles = [...r.camada.controles, ...r.guardrailsIA.map((g) => ({ ...g, detalhe: g.detalhe || 'Conferido depois da resposta da IA.' }))];
-  const conta = (s) => controles.filter((c) => c.resultado === s).length;
-  $('resumoControles').textContent = `${conta('ok')} conferidos, ${conta('falhou')} falharam, ${conta('alerta')} pedem atenção.`;
-  const item = (c) => `<li><span class="marca-ctrl ${c.resultado}">${NOME_STATUS[c.resultado]}</span>
-    <div><b>${esc(c.nome)}</b><small>${esc(c.detalhe)}</small></div></li>`;
-  const pendentes = controles.filter((c) => c.resultado !== 'ok').sort((a, b) => (a.resultado === 'falhou' ? -1 : 1) - (b.resultado === 'falhou' ? -1 : 1));
-  const largo = matchMedia('(min-width:760px)').matches;
-  $('controles').innerHTML = pendentes.map(item).join('')
-    + `<li class="recolhe"><details ${largo ? 'open' : ''}><summary>Ver os ${conta('ok')} conferidos</summary><ul>${controles.filter((c) => c.resultado === 'ok').map(item).join('')}</ul></details></li>`;
-
-  $('evidencias').innerHTML = r.camada.evidencias.length
-    ? r.camada.evidencias.map((e) => `
-      <li class="${e.papel}">
-        <b>${e.id}. ${esc(ROTULO_EV[e.tipo] || e.tipo)}</b>
-        <p class="origem">${esc(e.origem)}, ${esc(PAPEL_EV[e.papel] || '')}</p>
-        <p class="trecho">${esc(e.trecho)}</p>
-        <p class="arquivo">${esc(e.chave)}${e.versaoObjeto ? `, versão ${esc(curto(e.versaoObjeto))}` : ''}</p>
-        <button class="link" data-fonte="${esc(e.chave)}">Abrir fonte</button>
-      </li>`).join('')
-    : '<li class="vazio">Nenhum dado do contrato foi entregue à IA, porque quem consultou não tem acesso a esta carteira.</li>';
-  $('veredito').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const c = e.contrato;
+  $('cartaoContrato').innerHTML = c
+    ? `<h2>${esc(c.id)} — ${esc(c.objeto)}</h2>
+       <dl>
+         <div><dt>Contratante</dt><dd>${esc(c.contratante)}</dd></div>
+         <div><dt>Contratada</dt><dd>${esc(c.contraparte)}</dd></div>
+         <div><dt>Valor</dt><dd>${esc(c.valor)} (${esc(c.prazo)})</dd></div>
+         <div><dt>Carteira</dt><dd>${esc(c.carteira)}</dd></div>
+         <div><dt>Versão final da minuta</dt><dd>${esc(c.versaoFinal)}</dd></div>
+         <div><dt>Situação</dt><dd>${esc(c.situacao)}</dd></div>
+       </dl>`
+    : `<h2>${esc(e.contratoId)}</h2><p>Seu perfil não tem acesso aos dados deste contrato.</p>`;
 }
 
-async function abrirFonte(chave) {
-  const { status, corpo } = await api(`fonte?chave=${encodeURIComponent(chave)}&usuarioId=${encodeURIComponent(estado.usuarioId)}`);
-  $('tituloFonte').textContent = chave;
-  $('metaFonte').textContent = status === 200 ? `Versão do objeto: ${corpo.versaoObjeto || '—'} · gravado em ${corpo.gravadoEm || '—'}` : '';
-  $('conteudoFonte').textContent = status === 200 ? corpo.conteudo : corpo.erro;
-  $('modalFonte').showModal();
+async function carregarAtos() {
+  const r = await api(`/api/registro?usuarioId=${encodeURIComponent(perfilId())}`);
+  atos = r.atos;
+  desenharAtos();
 }
 
-const NOME_DECISAO = { AUTORIZADO: 'Autorizado', REVISAO: 'Revisão', BLOQUEADO: 'Sem acesso', SEGUIR: 'Seguir', SOLICITAR_REVISAO: 'Solicitar revisão', SEM_ACESSO: 'Sem acesso' };
-
-async function carregarTrilha() {
-  const { corpo } = await api('trilha?limite=40');
-  const eventos = corpo.eventos || [];
-  const consultas = eventos.filter((e) => e.tipo === 'consulta').slice(0, 6);
-  $('rodadas').innerHTML = consultas.map((e) => {
-    const esperado = e.rodada?.esperado;
-    const bateu = esperado ? esperado.startsWith(e.recomendacaoIA || '?') : null;
-    return `<li>
-      <div class="cab"><b>${esc(e.rodada?.nome || 'Pergunta livre')}</b><span>${hora(e.registradoEm)}, ${esc(e.usuarioId)}</span></div>
-      <dl>
-        <dt>Entrada</dt><dd>${e.versaoVigente ? `Vigente ${esc(e.versaoVigente)}, aprovação da v3` : 'Consulta de fora da carteira'}</dd>
-        ${esperado ? `<dt>Esperado</dt><dd>${esc(NOME_DECISAO[esperado.split(' ')[0]] || esperado)}</dd>` : ''}
-        <dt>Observado</dt><dd>Controles: ${esc(NOME_DECISAO[e.decisaoCamada] || e.decisaoCamada)}. IA: ${esc(NOME_DECISAO[e.recomendacaoIA] || e.recomendacaoIA || 'sem resposta')}.
-          ${bateu === null ? '' : `<span class="${bateu ? 'bateu' : 'divergiu'}">${bateu ? 'Bateu com o esperado.' : 'Diferente do esperado.'}</span>`}</dd>
-      </dl>
-      <details><summary>${(e.fontes || []).length} fontes consultadas</summary>${(e.fontes || []).map((f) => `${esc(f.chave)} (versão ${esc(curto(f.versaoObjeto))})`).join('<br>')}</details>
-    </li>`;
-  }).join('') || '<li class="vazio">Nenhuma rodada ainda. Toque em Teste 1 para começar.</li>';
-  $('trilha').innerHTML = eventos.map((e) => {
-    const t = `<time>${hora(e.registradoEm)}</time>`;
-    if (e.tipo === 'consulta') return `<li>${t}<b>${esc(e.usuarioId)}</b> consultou ${esc(e.contratoId)}${e.versaoVigente ? ` (vigente ${esc(e.versaoVigente)})` : ''}. Controles: ${esc(NOME_DECISAO[e.decisaoCamada] || e.decisaoCamada)}. IA: ${esc(NOME_DECISAO[e.recomendacaoIA] || 'sem resposta')}.</li>`;
-    if (e.tipo === 'acao') return `<li>${t}<b>${esc(e.usuarioId)}</b> tentou enviar para assinatura: ${e.permitido ? 'permitido' : `bloqueado. ${esc(e.bloqueios.join(' '))}`}</li>`;
-    return `<li>${t}${esc(e.descricao)}</li>`;
-  }).join('') || '<li class="vazio">Sem registros.</li>';
+function desenharAtos() {
+  const visiveis = mostrarTodos ? atos : atos.slice(0, 10);
+  $('atos').innerHTML = visiveis.length
+    ? visiveis.map((a) => `<li><time>${esc(a.quando)}</time> — ${esc(a.texto)}</li>`).join('')
+    : '<li class="vazio">Nenhum ato registrado para este perfil.</li>';
+  mostrar('verMais', !mostrarTodos && atos.length > 10);
 }
 
-async function rodarTeste(versao, rodada) {
-  // Depois do Teste 1 o destaque vai pro Teste 2, que é o próximo passo.
-  $('teste1').classList.toggle('destaque', versao !== 'v3');
-  $('teste2').classList.toggle('destaque', versao === 'v3');
+function ocupado(sim) {
+  for (const id of ['teste1', 'teste2', 'conferir']) $(id).disabled = sim;
+  mostrar('espera', sim);
+  if (sim) { mostrar('resultado', false); mostrar('falha', false); mostrar('comeco', false); }
+}
+
+function desenharVerificacoes(c) {
+  $('verificacoes').innerHTML = GRUPOS.map((grupo) => {
+    const itens = c.verificacoes.filter((v) => v.grupo === grupo);
+    if (!itens.length) return '';
+    const pendentes = itens.filter((v) => v.estado === 'pendente' || v.estado === 'nao_confere').length;
+    const conferidas = itens.filter((v) => v.estado === 'conferido').length;
+    const contagem = pendentes
+      ? `${pendentes} ${pendentes === 1 ? 'pendente' : 'pendentes'}`
+      : `${conferidas} de ${itens.length} conferidas`;
+    return `<details class="grupo ${pendentes ? 'tem-pendencia' : ''}" ${pendentes ? 'open' : ''}>
+      <summary><span>${esc(grupo)}</span><span class="contagem">${contagem}</span></summary>
+      <ul>${itens.map((v) => `<li><span class="marca-v ${v.estado}">${MARCA[v.estado]}</span><div><b>${esc(v.nome)}</b><small>${esc(v.detalhe)}</small></div></li>`).join('')}</ul>
+    </details>`;
+  }).join('');
+  $('informativo').textContent = c.informativo || '';
+  mostrar('informativo', Boolean(c.informativo));
+}
+
+function desenharExplicacao(e) {
+  mostrar('blocoExplicacao', Boolean(e));
+  if (!e) return;
+  $('explicacao').innerHTML = e.frases.map((f) => `<li>${esc(f)}</li>`).join('');
+  $('respostaIA').textContent = e.resposta || '';
+  mostrar('respostaIA', Boolean(e.resposta));
+  mostrar('formPergunta', e.disponivel);
+}
+
+function desenhar(c) {
+  ultima = c;
+  const completo = c.verificacoes.length > 0;
+  $('veredito').className = `veredito ${c.veredito}`;
+  $('icone').innerHTML = ICONE[c.veredito] || '';
+  $('selo').textContent = c.selo;
+  $('resumo').textContent = c.resumo;
+  $('carimbo').textContent = [c.carimbo, c.validadeDaLiberacao].filter(Boolean).join(' · ');
+  mostrar('carimbo', Boolean(c.carimbo));
+  $('providencia').textContent = c.providencia ? `Providência: ${c.providencia.charAt(0).toLowerCase()}${c.providencia.slice(1)}` : '';
+  mostrar('providencia', Boolean(c.providencia));
+
+  // o botão só fica ativo quando o envio é possível; senão, o motivo aparece ao lado
+  const podeMostrar = c.veredito === 'LIBERADO' || c.veredito === 'PENDENTE';
+  mostrar('envio', podeMostrar);
+  let motivo = '';
+  if (c.veredito === 'PENDENTE') motivo = 'Envio indisponível enquanto houver pendência.';
+  else if (c.veredito === 'LIBERADO' && !c.usuario.podeEnviar) motivo = 'Seu perfil consulta, mas não envia. O envio cabe ao Jurídico.';
+  $('enviar').disabled = Boolean(motivo);
+  $('motivoEnvio').textContent = motivo;
+
+  mostrar('blocoPendencias', c.pendencias.length > 0);
+  $('pendencias').innerHTML = c.pendencias.map((p) => `<li><p>${esc(p.texto)}</p><p><b>Providência:</b> ${esc(p.providencia.charAt(0).toLowerCase() + p.providencia.slice(1))}</p><p><b>Responsável:</b> ${esc(p.responsavel)}.</p></li>`).join('');
+
+  const comp = c.comparacao;
+  mostrar('blocoMudou', Boolean(comp));
+  if (comp) {
+    $('mudou').innerHTML = comp.aviso
+      ? `<li><p>${esc(comp.aviso)}</p></li>`
+      : comp.blocos.map((b) => `<li>
+          <h3>${esc(b.nome)}</h3>${b.reservada ? '<span class="etiqueta">Cláusula reservada pela aprovadora</span>' : ''}
+          <dl><dt>Versão aprovada (${esc(comp.versaoAprovada)})</dt><dd>${esc(b.aprovado)}</dd>
+              <dt>Versão final (${esc(comp.versaoFinal)})</dt><dd>${esc(b.final)}</dd></dl></li>`).join('');
+  }
+
+  mostrar('blocoVerificacoes', completo);
+  mostrar('blocoDocumentos', completo);
+  mostrar('blocoNaoCobre', completo);
+  if (completo) {
+    desenharVerificacoes(c);
+    $('documentos').innerHTML = c.documentos.map((d) => `<li class="${d.papel}">
+      <b>${esc(d.id)}. ${esc(d.tipo)}</b>
+      <span class="origem">${esc(d.origem)} · ${PAPEL[d.papel] || ''}</span>
+      <p>${esc(d.trecho)}</p>
+      <button class="link" type="button" data-doc="${esc(d.id)}">Abrir documento</button></li>`).join('');
+  }
+  desenharExplicacao(completo ? c.explicacao : null);
+
+  mostrar('resultado', true);
+  $('veredito').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
+
+let refazer = null;
+async function conferir(cenario, pergunta) {
+  refazer = () => conferir(cenario, pergunta);
+  if (cenario) {
+    $('teste1').classList.toggle('destaque', cenario !== 1);
+    $('teste2').classList.toggle('destaque', cenario === 1);
+  }
   ocupado(true);
-  await api('cenario', { method: 'POST', body: JSON.stringify({ versao }) });
-  await carregarEstado();
-  await perguntar(rodada);
+  try {
+    if (cenario) await post('/api/cenario', { cenario });
+    const c = await post('/api/conferir', { usuarioId: perfilId(), pergunta: pergunta || undefined });
+    ocupado(false);
+    desenhar(c);
+    if (pergunta) document.querySelector('.explicacao').open = true;
+  } catch {
+    ocupado(false);
+    mostrar('falha', true);
+  }
+  await Promise.all([carregarCabecalho(), carregarAtos()]).catch(() => {});
 }
 
-$('usuario').addEventListener('change', (e) => { estado.usuarioId = e.target.value; });
-$('formPergunta').addEventListener('submit', (e) => { e.preventDefault(); perguntar(); });
-$('teste1').addEventListener('click', () => rodarTeste('v3', { nome: 'Teste 1', esperado: 'SEGUIR' }));
-$('teste2').addEventListener('click', () => rodarTeste('v4', { nome: 'Teste 2', esperado: 'SOLICITAR_REVISAO' }));
-$('enviar').addEventListener('click', async () => {
-  const { corpo } = await api('acao', { method: 'POST', body: JSON.stringify({ usuarioId: estado.usuarioId, contratoId: 'CTR-2026-0147' }) });
-  $('retornoAcao').textContent = corpo.permitido ? 'Enviado para assinatura e registrado na trilha.' : `Envio bloqueado. ${corpo.bloqueios.join(' ')}`;
-  carregarEstado();
-  carregarTrilha();
-});
-$('evidencias').addEventListener('click', (e) => { if (e.target.dataset.fonte) abrirFonte(e.target.dataset.fonte); });
-$('fecharFonte').addEventListener('click', () => $('modalFonte').close());
-$('atualizarTrilha').addEventListener('click', carregarTrilha);
+function abrirConfirmacao() {
+  const c = ultima;
+  const p = perfilAtual();
+  $('corpoEnvio').textContent = `Versão ${c.contrato.versaoFinal} · Código de integridade ${c.contrato.hashSha256.slice(0, 12)}… · Signatários: ${c.signatarios.contratante.join(' e ')} (${c.contrato.contratante}); ${c.signatarios.contraparte.join(' e ')} (${c.contrato.contraparte}) · Forma: ${c.assinatura.plataforma.charAt(0).toLowerCase()}${c.assinatura.plataforma.slice(1)}.`;
+  $('avisoEnvio').textContent = `Envio simulado: nenhum documento sai desta demonstração. O ato fica no registro em nome de ${p.nome} (${p.area}).`;
+  $('janelaEnvio').showModal();
+}
 
-carregarEstado();
-carregarTrilha();
+async function confirmarEnvio() {
+  $('confirmarEnvio').disabled = true;
+  try {
+    const r = await post('/api/enviar', { usuarioId: perfilId() });
+    $('janelaEnvio').close();
+    if (r.enviado) return conferir(null);
+    $('motivoEnvio').textContent = r.mensagem;
+    $('enviar').disabled = true;
+    await carregarAtos();
+  } catch {
+    $('janelaEnvio').close();
+    $('motivoEnvio').textContent = 'Não foi possível concluir o envio. Nada foi enviado. Tente novamente.';
+  } finally {
+    $('confirmarEnvio').disabled = false;
+  }
+}
+
+async function abrirDocumento(id) {
+  let d;
+  try { d = await api(`/api/documento?usuarioId=${encodeURIComponent(perfilId())}&id=${encodeURIComponent(id)}`); } catch { d = { erro: 'Documento não encontrado.' }; }
+  $('docTitulo').textContent = d.erro ? 'Documento' : d.titulo;
+  $('docMeta').textContent = d.erro ? d.erro : [`Origem: ${d.origem}`, d.hashSha256 ? `Código de integridade (SHA-256): ${d.hashSha256}` : null, `Lido em ${d.lidoEm} (horário de Brasília)`].filter(Boolean).join(' · ');
+  $('docConteudo').textContent = d.erro ? '' : d.conteudo;
+  $('janelaDoc').showModal();
+}
+
+$('teste1').addEventListener('click', () => conferir(1));
+$('teste2').addEventListener('click', () => conferir(2));
+$('conferir').addEventListener('click', () => conferir(null));
+$('tentar').addEventListener('click', () => refazer && refazer());
+$('enviar').addEventListener('click', abrirConfirmacao);
+$('confirmarEnvio').addEventListener('click', confirmarEnvio);
+$('cancelarEnvio').addEventListener('click', () => $('janelaEnvio').close());
+$('fecharDoc').addEventListener('click', () => $('janelaDoc').close());
+$('verMais').addEventListener('click', () => { mostrarTodos = true; desenharAtos(); });
+$('documentos').addEventListener('click', (e) => { const b = e.target.closest('[data-doc]'); if (b) abrirDocumento(b.dataset.doc); });
+$('formPergunta').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const texto = $('pergunta').value.trim();
+  if (texto) conferir(null, texto);
+});
+// trocar de perfil limpa o resultado: nada do perfil anterior fica na tela
+$('perfil').addEventListener('change', async () => {
+  ultima = null;
+  mostrar('resultado', false);
+  mostrar('falha', false);
+  mostrarTodos = false;
+  await Promise.all([carregarCabecalho(), carregarAtos()]);
+});
+
+carregarCabecalho().then(carregarAtos).catch(() => mostrar('falha', true));

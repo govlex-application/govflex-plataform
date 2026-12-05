@@ -14,10 +14,9 @@ FUNCAO=${FUNCAO:-govflex-api}
 PAPEL=arn:aws:iam::$CONTA:role/govflex-lambda-role
 
 echo "> fontes em s3://$FONTES"
-aws s3 sync fontes "s3://$FONTES" --exclude "sistema-contratos/CTR-*" --only-show-errors
-if ! aws s3api head-object --bucket "$FONTES" --key sistema-contratos/CTR-2026-0147.json >/dev/null 2>&1; then
-  aws s3 cp fontes/sistema-contratos/cenarios/v3.json "s3://$FONTES/sistema-contratos/CTR-2026-0147.json" --content-type application/json --only-show-errors
-fi
+# as fontes que mudam com o cenário ficam em cenarios/N e são copiadas para a chave ativa
+aws s3 sync fontes "s3://$FONTES" --only-show-errors
+aws s3 cp fontes/cenarios/1 "s3://$FONTES/" --recursive --only-show-errors
 
 echo "> lambda $FUNCAO"
 rm -f .dist/lambda.zip && mkdir -p .dist

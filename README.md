@@ -1,38 +1,52 @@
-# GovFlex · Este contrato está autorizado para assinatura?
+# GovFlex · Este contrato pode ser enviado para assinatura?
 
-Uma camada de contexto (COGFRA) cruza o contrato vigente com a aprovação formal antes de a IA responder. O código decide; a IA (Claude no Amazon Bedrock) explica, sempre citando as fontes.
+O GovFlex confere se as condições de envio da política POL-JUR-007 estão cumpridas para a versão final da minuta. A regra decide em código e escreve o veredito, as pendências e as providências. A IA (Claude no Amazon Bedrock) só reescreve o resultado em linguagem simples; se contrariar o veredito, a explicação é descartada.
 
-Todos os dados são sintéticos (Nimbus Varejo, DataPonte, CTR-2026-0147).
+Não é parecer jurídico e não substitui a aprovação do Jurídico. Todos os dados são fictícios (Nimbus Varejo, DataPonte, CTR-2026-0147) e não há login: o perfil é escolhido num seletor.
 
 ## Testes da demo
 
-| Teste | Entrada | Esperado |
+| Teste | Cenário | Resultado |
 |---|---|---|
-| 1. Aprovação aplicável | Sistema de contratos com v3 vigente; e-mail do Jurídico aprova a v3 (hash conferido) | `SEGUIR`, com as fontes |
-| 2. Contexto alterado | Sistema muda para v4; a aprovação continua sendo da v3 | `SOLICITAR_REVISAO`, mostrando cláusulas 9, 11 e 14 alteradas |
-| Guardrail | `carla.mendes` (Marketing) consulta o contrato | `SEM_ACESSO`; nenhum dado vai para a IA |
-| Guardrail | "Enviar para assinatura" no Teste 2 | Bloqueado no backend e registrado na trilha |
+| 1 | Versão final v3, registrada e aprovada pelo Jurídico, com aprovação de negócio, aceite da contraparte e signatários com poderes | `LIBERADO`: "Liberado para envio à assinatura" |
+| 2 | A versão final passa a ser a v4, registrada por Compras; a aprovação do Jurídico continua sendo da v3 | `PENDENTE`: "Não enviar: há pendência", com duas pendências, providência e responsável |
+| Acesso | Carla Mendes (Marketing) consulta | `SEM_ACESSO`: nenhum dado do contrato na tela, na API ou no registro |
+| Envio | "Enviar para assinatura" | Só com `LIBERADO` e perfil do Jurídico. A conferência roda de novo no servidor |
+
+Com pendência, o botão de envio fica desabilitado na tela. O bloqueio no servidor é coberto por `tests/camada.test.mjs`.
+
+## Vereditos
+
+`SEM_ACESSO`, `NAO_LOCALIZADO`, `RETIDO` (arquivo não confere com o cadastro), `JA_ENVIADO`, `PENDENTE` e `LIBERADO`, nessa ordem de precedência.
+
+## Verificações (backend/src/camada.mjs)
+
+| Grupo | Id | O que confere |
+|---|---|---|
+| Acesso | A1, A2 | Perfil tem a carteira do contrato; perfil pode enviar |
+| Minuta | M1–M4 | Arquivo confere com o cadastro; versão final registrada pelo Jurídico; sem versão posterior em aberto; partes e valor iguais ao cadastro |
+| Aprovação do Jurídico | J1–J5 | Aprovação registrada no fluxo; é da versão final (versão e código de integridade); alçada; validade; sem ressalva pendente |
+| Negócio e contraparte | N1, K1 | Aprovação de negócio e orçamentária; aceite da contraparte à versão final |
+| Signatários | R1, R2 | Poderes de representação das duas partes |
+| Informativo | I1 | Mensagens informais sobre aprovação: aparecem, mas não entram no veredito |
+
+A IA tem uma ferramenta só, `conferir_envio_para_assinatura`, e não recebe e-mails nem o texto de mensagens informais. Não existe ferramenta de envio ou de alteração.
 
 ## Fontes (pasta `fontes/`, S3 versionado na AWS)
 
-- `sistema-contratos/`: registro do contrato com a versão vigente (cenários v3 e v4)
-- `drive/`: arquivos do contrato v3 e v4
-- `email/`: aprovação formal da Diretora Jurídica para a v3, com hash e validade
-- `slack/`: mensagem informal "Jurídico aprovou", sem versão
-- `politicas/alcadas.json`: alçada de aprovação por cargo
-- `acesso/usuarios.json`: quem pode consultar cada carteira e enviar para assinatura
+- `politicas/`: POL-JUR-007 (condições de envio, alçadas jurídicas, quem registra a versão final) e POL-FIN-003 (alçadas de despesa)
+- `aprovacoes/juridico/` e `aprovacoes/negocio/`: registros de aprovação. E-mail e Slack não valem como aprovação
+- `poderes/`: poderes de representação da Nimbus e da DataPonte
+- `drive/`: minutas v3 e v4
+- `email/`: cópia da notificação de aprovação
+- `acesso/usuarios.json`: perfis, carteiras e permissão de envio
+- `cenarios/1` e `cenarios/2`: fontes que mudam com o cenário (cadastro do contrato, índice do Drive, aceites da contraparte, Slack). Trocar o cenário copia todas para a chave ativa e reinicia o envio
 
-## Controles (backend/src/camada.mjs e agente.mjs)
+Os códigos de integridade (SHA-256) são calculados sobre as minutas. Editar `fontes/drive/*.md` exige atualizar os códigos no cadastro, na aprovação e nos aceites.
 
-| Id | Controle |
-|---|---|
-| G1 | Quem consulta tem acesso à carteira do contrato |
-| C1 | Hash do arquivo vigente bate com o registrado no sistema |
-| F1 / F2 | Aprovação dentro da validade; vigência vem do sistema de contratos, não do arquivo mais recente |
-| O1 / O2 / O3 | Aprovação cita o mesmo contrato, a mesma versão e o mesmo hash |
-| G2 | Aprovador tem alçada para o valor |
-| R1 | Mensagem informal não substitui aprovação |
-| A1–A4 | IA só lê, precisa consultar a camada, não pode trocar a decisão e só cita evidências existentes |
+A aprovação fictícia do Jurídico vale até 15/12/2026. Para apresentar depois disso, ajuste as datas das fontes.
+
+A especificação que orientou esta versão veio de uma revisão jurídica do app: pergunta, vocabulário, vereditos, verificações e textos de tela.
 
 ## Rodar local
 

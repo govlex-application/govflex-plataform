@@ -1,0 +1,41 @@
+{
+  "politica": "POL-JUR-007 — Aprovação e envio de contratos para assinatura",
+  "vigenteDesde": "2026-01-01",
+  "canalFormalDeAprovacao": "Fluxo de aprovações do sistema de contratos. E-mail, Slack e mensagens não valem como aprovação.",
+  "registroDaVersaoFinal": {
+    "areas": [
+      "Jurídico"
+    ]
+  },
+  "alcadasJuridicas": [
+    {
+      "cargo": "Gerente Jurídico",
+      "limite": 250000
+    },
+    {
+      "cargo": "Diretora Jurídica",
+      "limite": 2000000
+    }
+  ],
+  "aprovadoresJuridicos": [
+    {
+      "id": "marina.castro",
+      "nome": "Marina Castro",
+      "cargo": "Diretora Jurídica"
+    },
+    {
+      "id": "paulo.reis",
+      "nome": "Paulo Reis",
+      "cargo": "Gerente Jurídico"
+    }
+  ],
+  "condicoesDeEnvio": [
+    "Arquivo da versão final íntegro e registrado pelo Jurídico",
+    "Inexistência de versão posterior em aberto",
+    "Aprovação do Jurídico para a versão final, com alçada, dentro da validade e sem ressalva pendente",
+    "Aprovação de negócio e orçamentária para o valor do contrato",
+    "Aceite da contraparte à versão final",
+    "Signatários das duas partes com poderes de representação"
+  ],
+  "pedidosDeAcesso": "Jurídico"
+}

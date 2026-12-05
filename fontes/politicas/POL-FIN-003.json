@@ -1,0 +1,18 @@
+{
+  "politica": "POL-FIN-003 — Alçadas de aprovação de despesa",
+  "vigenteDesde": "2026-01-01",
+  "alcadas": [
+    {
+      "cargo": "Gerente de área",
+      "limite": 100000
+    },
+    {
+      "cargo": "Diretor de área",
+      "limite": 1500000
+    },
+    {
+      "cargo": "Diretor Presidente e Diretor Financeiro, em conjunto",
+      "limite": null
+    }
+  ]
+}

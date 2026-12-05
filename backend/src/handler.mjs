@@ -1,12 +1,11 @@
 // R² Solutions Group – Tech & Consulting
 // Entrada da API (Lambda Function URL atrás do CloudFront, ou servidor local).
-import { fontesS3, fontesEmMemoria, CHAVE_REGISTRO, CHAVE_CENARIO } from './fontes.mjs';
+import { fontesS3, fontesEmMemoria, aplicarCenario, CHAVE_REGISTRO } from './fontes.mjs';
 import { trilhaDynamo, trilhaEmMemoria } from './trilha.mjs';
-import { consultarContrato } from './camada.mjs';
-import { perguntarAoAgente, MODELO } from './agente.mjs';
+import { conferirContrato, dataHoraBR, SELOS } from './camada.mjs';
+import { conferirComExplicacao } from './agente.mjs';
 
 const CONTRATO_DEMO = 'CTR-2026-0147';
-const PREFIXOS_LEGIVEIS = ['sistema-contratos/', 'drive/', 'email/', 'slack/', 'politicas/'];
 let deps = null;
 
 export function configurar(novas) { deps = novas; }
@@ -32,106 +31,122 @@ function lerCorpo(evento) {
   try { return JSON.parse(texto); } catch { return {}; }
 }
 
-const resumoFontes = (lista) => lista.map(({ chave, origem, versaoObjeto, coletadoEm }) => ({ chave, origem, versaoObjeto, coletadoEm }));
+const nomeDe = (u) => (u ? `${u.nome} (${u.area})` : 'Perfil desconhecido');
+const temAcesso = (c) => c.veredito !== 'SEM_ACESSO' && c.veredito !== 'NAO_LOCALIZADO';
+
+// o que vai para a tela: sem chaves internas das fontes
+function paraTela(c) {
+  const { fontesConsultadas, envio, ...resto } = c;
+  return { ...resto, documentos: c.documentos.map(({ chave, ...d }) => d) };
+}
 
 export async function handler(evento) {
-  const { fontes, trilha } = await dependencias();
+  const { fontes, trilha, chamarModelo, relogio } = await dependencias();
+  const agora = relogio ? relogio() : new Date();
   const metodo = evento.requestContext?.http?.method || 'GET';
   const caminho = (evento.rawPath || '/').replace(/\/+$/, '');
   const query = evento.queryStringParameters || {};
   const corpo = lerCorpo(evento);
+  const usuarioId = String(corpo.usuarioId || query.usuarioId || '');
+  const contratoId = CONTRATO_DEMO;
 
   try {
     if (metodo === 'GET' && caminho === '/api/estado') {
-      const registro = await fontes.ler(CHAVE_REGISTRO(CONTRATO_DEMO));
-      const r = JSON.parse(registro.conteudo);
-      const usuarios = JSON.parse((await fontes.ler('acesso/usuarios.json')).conteudo).usuarios
-        .map(({ id, nome, area, papel }) => ({ id, nome, area, papel }));
-      return resposta(200, {
-        contratoId: CONTRATO_DEMO, versaoVigente: r.versaoVigente, statusAssinatura: r.statusAssinatura,
-        atualizadoEm: r.atualizadoEm, atualizadoPor: r.atualizadoPor, versaoObjeto: registro.versaoObjeto,
-        usuarios, modelo: MODELO
-      });
+      const perfis = JSON.parse((await fontes.ler('acesso/usuarios.json')).conteudo).usuarios.map(({ id, nome, area }) => ({ id, nome, area }));
+      const c = await conferirContrato({ fontes, usuarioId, contratoId, agora });
+      // perfil sem acesso recebe só a lista de perfis e o número do contrato
+      return resposta(200, { perfis, contratoId, contrato: temAcesso(c) ? c.contrato : null });
     }
 
-    // simula a mudança no sistema de contratos: grava nova versão do registro
+    // troca, de uma vez, todas as fontes que variam com o cenário e reinicia o envio
     if (metodo === 'POST' && caminho === '/api/cenario') {
-      const versao = corpo.versao === 'v4' ? 'v4' : 'v3';
-      const modelo = await fontes.ler(CHAVE_CENARIO(versao));
-      const gravado = await fontes.escrever(CHAVE_REGISTRO(CONTRATO_DEMO), modelo.conteudo);
-      await trilha.registrar({ tipo: 'cenario', descricao: `Sistema de contratos passou a indicar ${versao} como vigente`, versao, fonte: gravado });
-      return resposta(200, { ok: true, versaoVigente: versao, versaoObjeto: gravado.versaoObjeto });
+      const n = Number(corpo.cenario) === 2 ? 2 : 1;
+      await aplicarCenario(fontes, n);
+      await trilha.registrar({ tipo: 'cenario', contratoId, texto: `Cenário da demonstração alterado: Teste ${n}.` });
+      return resposta(200, { ok: true, cenario: n });
     }
 
-    if (metodo === 'POST' && caminho === '/api/perguntar') {
-      const usuarioId = String(corpo.usuarioId || '');
-      const contratoId = String(corpo.contratoId || CONTRATO_DEMO);
-      const pergunta = String(corpo.pergunta || 'Este contrato está autorizado para assinatura?').slice(0, 500);
+    if (metodo === 'POST' && caminho === '/api/conferir') {
+      const pergunta = corpo.pergunta ? String(corpo.pergunta).slice(0, 300) : null;
       const inicio = Date.now();
-      const r = await perguntarAoAgente({ fontes, usuarioId, contratoId, pergunta });
-      const evento = await trilha.registrar({
-        tipo: 'consulta',
-        usuarioId,
-        contratoId,
-        pergunta,
-        rodada: corpo.rodada || null,
-        versaoVigente: r.camada.contrato?.versaoVigente || null,
-        decisaoCamada: r.decisaoCamada,
-        recomendacaoIA: r.ia?.recomendacao || null,
-        recomendacaoFinal: r.recomendacaoFinal,
-        controles: r.camada.controles.map(({ id, resultado }) => ({ id, resultado })),
-        guardrailsIA: r.guardrailsIA.map(({ id, resultado }) => ({ id, resultado })),
-        fontes: resumoFontes(r.camada.fontesConsultadas),
-        modelo: r.modelo,
-        duracaoMs: Date.now() - inicio
+      const r = await conferirComExplicacao({ fontes, usuarioId, contratoId, pergunta, chamarModelo, agora });
+      const c = r.conferencia;
+      const acesso = temAcesso(c);
+      await trilha.registrar({
+        tipo: 'conferencia', usuarioId, contratoId, veredito: c.veredito,
+        texto: acesso ? `${nomeDe(c.usuario)} conferiu o contrato ${contratoId}, versão ${c.contrato.versaoFinal}. Resultado: ${c.selo}.` : `${nomeDe(c.usuario)} consultou o contrato ${contratoId}. Resultado: ${SELOS.SEM_ACESSO}.`,
+        textoSemAcesso: `${nomeDe(c.usuario)} consultou o contrato ${contratoId}. Resultado: ${SELOS.SEM_ACESSO}.`,
+        restrito: !acesso,
+        pendencias: c.pendencias.map((p) => p.codigo),
+        verificacoes: c.verificacoes.map(({ id, estado }) => ({ id, estado })),
+        fontes: c.fontesConsultadas, modelo: r.modelo, duracaoMs: Date.now() - inicio
       });
-      return resposta(200, { ...r, trilhaId: evento.id, duracaoMs: Date.now() - inicio });
+      if (r.descarte) await trilha.registrar({ tipo: 'ia', usuarioId, contratoId, texto: `Explicação da IA descartada: ${r.descarte}.` });
+      return resposta(200, { ...paraTela(c), explicacao: r.explicacao });
     }
 
-    // envio para assinatura: a checagem roda de novo aqui, não confia no que a tela mostrou
-    if (metodo === 'POST' && caminho === '/api/acao') {
-      const usuarioId = String(corpo.usuarioId || '');
-      const contratoId = String(corpo.contratoId || CONTRATO_DEMO);
-      const camada = await consultarContrato({ fontes, usuarioId, contratoId });
-      const bloqueios = [];
-      if (camada.decisao !== 'AUTORIZADO') bloqueios.push(camada.decisao === 'BLOQUEADO' ? 'Você não tem acesso a esta carteira.' : 'Não há aprovação que valha para a versão vigente.');
-      if (!camada.usuario?.podeEnviarParaAssinatura) bloqueios.push(`${camada.usuario?.nome || usuarioId} não tem permissão para enviar contrato para assinatura.`);
-      if (camada.contrato?.statusAssinatura === 'enviado_para_assinatura') bloqueios.push('Contrato já foi enviado para assinatura.');
-      const permitido = bloqueios.length === 0;
-      let fonte = null;
-      if (permitido) {
-        const atual = await fontes.ler(CHAVE_REGISTRO(contratoId));
-        const registro = JSON.parse(atual.conteudo);
-        registro.statusAssinatura = 'enviado_para_assinatura';
-        registro.enviadoPor = usuarioId;
-        registro.enviadoEm = new Date().toISOString();
-        fonte = await fontes.escrever(CHAVE_REGISTRO(contratoId), `${JSON.stringify(registro, null, 2)}\n`);
+    // envio para assinatura: a conferência roda de novo aqui, não confia no que a tela mostrou
+    if (metodo === 'POST' && caminho === '/api/enviar') {
+      const c = await conferirContrato({ fontes, usuarioId, contratoId, agora });
+      const quem = nomeDe(c.usuario);
+      let recusa = null;
+      if (c.veredito === 'SEM_ACESSO') recusa = `${quem} não tem acesso à carteira deste contrato.`;
+      else if (c.veredito === 'NAO_LOCALIZADO') recusa = c.resumo;
+      else if (c.veredito === 'RETIDO') recusa = 'O arquivo não confere com o cadastro.';
+      else if (c.veredito === 'JA_ENVIADO') recusa = `O contrato já foi enviado para assinatura em ${dataHoraBR(c.envio.enviadoEm)} por ${c.envio.enviadoPor.nome}.`;
+      else if (c.veredito === 'PENDENTE') recusa = `A versão ${c.contrato.versaoFinal} tem pendência: ${c.pendencias[0].texto}`;
+      else if (!c.usuario.podeEnviar) recusa = `${quem} consulta, mas não envia. O envio cabe ao Jurídico.`;
+
+      if (recusa) {
+        await trilha.registrar({ tipo: 'recusa', usuarioId, contratoId, restrito: !temAcesso(c), texto: `Envio recusado a ${quem}: ${recusa}`, textoSemAcesso: `Envio recusado a ${quem}: ${recusa}` });
+        return resposta(403, { enviado: false, mensagem: `Envio recusado. ${recusa}` });
       }
-      const ev = await trilha.registrar({
-        tipo: 'acao', acao: 'enviar_para_assinatura', usuarioId, contratoId, permitido, bloqueios,
-        versaoVigente: camada.contrato?.versaoVigente || null, decisaoCamada: camada.decisao, fonte
+
+      // o registro de envio amarra arquivo, aprovações, política e signatários
+      const atual = await fontes.ler(CHAVE_REGISTRO(contratoId));
+      const cadastro = JSON.parse(atual.conteudo);
+      const enviadoEm = agora.toISOString();
+      cadastro.statusAssinatura = 'enviado';
+      cadastro.envio = {
+        enviadoPor: { id: c.usuario.id, nome: c.usuario.nome, area: c.usuario.area }, enviadoEm,
+        versao: c.contrato.versaoFinal, hashSha256: c.contrato.hashSha256,
+        ...c.referencias, signatarios: c.signatarios, simulado: true
+      };
+      const gravado = await fontes.escrever(CHAVE_REGISTRO(contratoId), `${JSON.stringify(cadastro, null, 2)}\n`);
+      await trilha.registrar({
+        tipo: 'envio', usuarioId, contratoId, envio: cadastro.envio, fonte: gravado,
+        texto: `${quem} enviou a versão ${c.contrato.versaoFinal} para assinatura (envio simulado). Aprovação ${c.referencias.aprovacaoJuridica}.`
       });
-      return resposta(permitido ? 200 : 403, { permitido, bloqueios, trilhaId: ev.id });
+      return resposta(200, { enviado: true, mensagem: `Envio registrado em ${dataHoraBR(enviadoEm)}. Envio simulado.` });
     }
 
-    if (metodo === 'GET' && caminho === '/api/trilha') {
-      return resposta(200, { eventos: await trilha.listar(Number(query.limite) || 40) });
+    // registro de atos: quem não tem acesso vê só os próprios atos, sem dado do contrato
+    if (metodo === 'GET' && caminho === '/api/registro') {
+      const c = await conferirContrato({ fontes, usuarioId, contratoId, agora });
+      const acesso = temAcesso(c);
+      const eventos = (await trilha.listar(60))
+        .filter((e) => e.texto && (acesso || e.usuarioId === usuarioId))
+        .filter((e) => acesso || e.restrito)
+        .map((e) => ({ id: e.id, quando: `${dataHoraBR(e.registradoEm)}`, texto: acesso ? e.texto : e.textoSemAcesso }));
+      return resposta(200, { atos: usuarioId && c.usuario ? eventos : [] });
     }
 
-    // abrir a fonte original, respeitando o escopo de quem pede
-    if (metodo === 'GET' && caminho === '/api/fonte') {
-      const chave = String(query.chave || '');
-      if (!PREFIXOS_LEGIVEIS.some((p) => chave.startsWith(p)) || chave.includes('..')) return resposta(400, { erro: 'Fonte inválida.' });
-      const acesso = await consultarContrato({ fontes, usuarioId: String(query.usuarioId || ''), contratoId: CONTRATO_DEMO });
-      if (acesso.decisao === 'BLOQUEADO') return resposta(403, { erro: 'Sem acesso a esta fonte.' });
-      const fonte = await fontes.ler(chave);
-      if (!fonte) return resposta(404, { erro: 'Fonte não encontrada.' });
-      return resposta(200, fonte);
+    // só abre documento listado na conferência do contrato, para quem tem acesso
+    if (metodo === 'GET' && caminho === '/api/documento') {
+      const c = await conferirContrato({ fontes, usuarioId, contratoId, agora });
+      if (!temAcesso(c)) return resposta(403, { erro: 'Documento não disponível para o seu perfil.' });
+      const doc = c.documentos.find((d) => d.id === String(query.id || ''));
+      const fonte = doc ? await fontes.ler(doc.chave) : null;
+      if (!fonte) return resposta(404, { erro: 'Documento não encontrado.' });
+      return resposta(200, {
+        titulo: doc.tipo, origem: doc.origem, hashSha256: doc.hashSha256 || null,
+        lidoEm: dataHoraBR(new Date().toISOString()), conteudo: fonte.conteudo
+      });
     }
 
     return resposta(404, { erro: 'Rota não encontrada.' });
   } catch (erro) {
     console.error(erro);
-    return resposta(500, { erro: 'Falha ao processar. Tente de novo.', detalhe: erro.name });
+    return resposta(500, { erro: 'Não foi possível concluir a conferência. Nada foi enviado. Tente novamente.' });
   }
 }

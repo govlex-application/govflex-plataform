@@ -5,7 +5,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#171a2b" />
-  <title>GovFlex: este contrato está autorizado para assinatura?</title>
+  <title>GovFlex: este contrato pode ser enviado para assinatura?</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Public+Sans:wght@400;600;700&display=swap" rel="stylesheet" />
@@ -14,17 +14,17 @@
 <body>
   <header class="barra">
     <span class="marca">GovFlex</span>
-    <label class="quem">Consulta de
-      <select id="usuario"></select>
+    <label class="quem">Consultando como
+      <select id="perfil"></select>
     </label>
   </header>
+  <p class="faixa">Demonstração com dados fictícios. Não há login: o perfil é escolhido acima e os atos ficam registrados em nome dele, sem valor de prova de autoria.</p>
 
   <main>
     <section class="abertura">
-      <div class="abertura-texto">
-        <h1>Este contrato está autorizado para assinatura?</h1>
-        <p class="caso">Contrato CTR-2026-0147 com a DataPonte Tecnologia, serviços de nuvem para o e-commerce, R$ 1.200.000,00, carteira Fornecedores TI.</p>
-        <p class="vigente">Versão vigente no sistema de contratos: <b id="versaoVigente">…</b> <span id="statusAssinatura" class="status"></span></p>
+      <div>
+        <h1>Este contrato pode ser enviado para assinatura?</h1>
+        <p class="sub">O GovFlex confere se as condições de envio da política POL-JUR-007 estão cumpridas para a versão final da minuta. Não é parecer jurídico e não substitui a aprovação do Jurídico.</p>
       </div>
       <aside class="qr" aria-label="Abrir no celular">
         <img src="qr.svg" alt="QR code para abrir esta página no celular" width="132" height="132" />
@@ -32,93 +32,117 @@
       </aside>
     </section>
 
-    <section class="rodadas" aria-label="Rodar um teste">
-      <button id="teste1" class="rodada destaque">
-        <b>Teste 1</b>
-        <span>Contrato na v3, aprovação da v3</span>
-      </button>
-      <button id="teste2" class="rodada">
-        <b>Teste 2</b>
-        <span>Sistema muda para a v4, aprovação continua da v3</span>
-      </button>
-      <form id="formPergunta" class="pergunta">
-        <label for="pergunta">Ou pergunte com suas palavras</label>
-        <div class="pergunta-linha">
-          <input id="pergunta" value="Este contrato está autorizado para assinatura?" maxlength="500" />
-          <button type="submit" id="perguntar">Perguntar</button>
-        </div>
-      </form>
+    <section id="cartaoContrato" class="cartao" aria-label="Contrato"></section>
+
+    <section class="roteiro" aria-labelledby="tRoteiro">
+      <h2 id="tRoteiro">Roteiro da demonstração</h2>
+      <p class="nota">Dois testes sobre o mesmo contrato. Cada teste reinicia o cenário.</p>
+      <div class="testes">
+        <button id="teste1" class="teste destaque" type="button"><b>Teste 1</b><span>Versão final v3, aprovada pelo Jurídico</span></button>
+        <button id="teste2" class="teste" type="button"><b>Teste 2</b><span>A versão final passa a ser a v4; a aprovação do Jurídico continua sendo da v3</span></button>
+      </div>
     </section>
 
+    <div class="trabalho">
+      <button id="conferir" type="button">Conferir agora</button>
+      <p id="comeco" class="nota">Comece pelo Teste 1. Depois rode o Teste 2 e veja a resposta mudar quando a minuta muda.</p>
+    </div>
+
     <section id="espera" class="espera oculto" role="status">
-      <p id="carregando" class="espera-texto">Consultando as fontes e conferindo a aprovação…</p>
+      <p class="espera-texto">Conferindo as condições de envio…</p>
       <div class="barra-espera" aria-hidden="true"><span></span></div>
       <p class="nota">Costuma levar de 6 a 10 segundos.</p>
     </section>
 
-    <p id="comeco" class="comeco">Comece pelo Teste 1. Depois rode o Teste 2 para ver a resposta mudar quando o contrato muda de versão.</p>
+    <section id="falha" class="espera erro oculto" role="alert">
+      <p class="espera-texto">Não foi possível concluir a conferência. Nada foi enviado. Tente novamente.</p>
+      <button id="tentar" type="button">Tentar novamente</button>
+    </section>
 
     <div id="resultado" class="oculto">
       <section id="veredito" class="veredito" aria-live="polite">
         <p class="selo"><span id="icone" class="icone" aria-hidden="true"></span><span id="selo"></span></p>
         <p id="resumo" class="resumo"></p>
-        <div class="veredito-acao">
-          <button id="enviar">Enviar para assinatura</button>
-          <span id="retornoAcao" role="status"></span>
+        <p id="carimbo" class="carimbo"></p>
+        <p id="providencia" class="providencia"></p>
+        <div id="envio" class="envio">
+          <button id="enviar" type="button">Enviar para assinatura</button>
+          <p id="motivoEnvio"></p>
         </div>
       </section>
 
-      <section id="elo" class="elo">
-        <h2>A aprovação vale para o que está vigente?</h2>
-        <div class="elo-grade" id="eloGrade"></div>
-        <div id="mudancas"></div>
+      <section id="blocoPendencias" aria-labelledby="tPend">
+        <h2 id="tPend">Pendências</h2>
+        <ol id="pendencias" class="pendencias"></ol>
       </section>
 
-      <div class="duas">
-        <section>
-          <h2>Por que a IA respondeu isso</h2>
-          <ul id="justificativa" class="porques"></ul>
-          <div id="alertas"></div>
-          <p id="proximoPasso" class="proximo"></p>
-          <p class="nota" id="metaIA"></p>
-        </section>
-        <section>
-          <h2>Controles conferidos em código</h2>
-          <p class="nota" id="resumoControles"></p>
-          <ul id="controles" class="controles"></ul>
-        </section>
-      </div>
+      <section id="blocoMudou" aria-labelledby="tMudou">
+        <h2 id="tMudou">O que mudou desde a aprovação do Jurídico</h2>
+        <ul id="mudou" class="mudou"></ul>
+      </section>
 
-      <section>
-        <h2>Evidências entregues à IA</h2>
-        <ul id="evidencias" class="evidencias"></ul>
+      <section id="blocoVerificacoes" aria-labelledby="tVer">
+        <h2 id="tVer">Verificações realizadas</h2>
+        <div id="verificacoes" class="grupos"></div>
+        <p id="informativo" class="informativo"></p>
+      </section>
+
+      <section id="blocoDocumentos" aria-labelledby="tDocs">
+        <h2 id="tDocs">Documentos que sustentam a resposta</h2>
+        <ul id="documentos" class="documentos"></ul>
+      </section>
+
+      <section id="blocoExplicacao" aria-labelledby="tExp">
+        <details class="explicacao">
+          <summary id="tExp">Explicação em linguagem simples</summary>
+          <p class="nota">Texto gerado por IA a partir das verificações acima. Não altera o resultado e não é orientação jurídica.</p>
+          <ul id="explicacao"></ul>
+          <p id="respostaIA" class="resposta-ia"></p>
+          <form id="formPergunta" class="pergunta">
+            <label for="pergunta">Pergunte sobre esta conferência</label>
+            <div class="pergunta-linha">
+              <input id="pergunta" maxlength="300" autocomplete="off" />
+              <button type="submit">Perguntar</button>
+            </div>
+          </form>
+        </details>
+      </section>
+
+      <section id="blocoNaoCobre" aria-labelledby="tNao">
+        <h2 id="tNao">O que esta conferência não cobre</h2>
+        <p class="limite">Não avalia o conteúdo jurídico das cláusulas, não verifica a autenticidade de e-mails e não substitui a aprovação do Jurídico nem a conferência dos documentos societários originais.</p>
       </section>
     </div>
 
-    <section>
-      <div class="titulo-linha">
-        <h2>Registro das rodadas</h2>
-        <button id="atualizarTrilha" class="link">Atualizar</button>
-      </div>
-      <ul id="rodadas" class="registro"></ul>
-    </section>
-
-    <section>
-      <h2>Trilha de auditoria</h2>
-      <ol id="trilha" class="trilha"></ol>
+    <section aria-labelledby="tAtos">
+      <h2 id="tAtos">Registro de atos</h2>
+      <p class="nota">Nesta demonstração a identidade é escolhida no seletor. O registro mostra o funcionamento, não prova quem praticou o ato.</p>
+      <ol id="atos" class="atos"></ol>
+      <button id="verMais" class="link oculto" type="button">Ver mais</button>
     </section>
   </main>
 
-  <dialog id="modalFonte">
-    <div class="titulo-linha"><b id="tituloFonte"></b><button id="fecharFonte" class="link">Fechar</button></div>
-    <p class="nota" id="metaFonte"></p>
-    <pre id="conteudoFonte"></pre>
+  <dialog id="janelaEnvio" aria-labelledby="tEnvio">
+    <h2 id="tEnvio">Confirmar envio para assinatura</h2>
+    <p id="corpoEnvio"></p>
+    <p id="avisoEnvio" class="nota"></p>
+    <div class="botoes">
+      <button id="confirmarEnvio" type="button">Confirmar envio</button>
+      <button id="cancelarEnvio" class="secundario" type="button">Cancelar</button>
+    </div>
+  </dialog>
+
+  <dialog id="janelaDoc" aria-labelledby="docTitulo">
+    <h2 id="docTitulo"></h2>
+    <p id="docMeta" class="nota"></p>
+    <pre id="docConteudo"></pre>
+    <div class="botoes"><button id="fecharDoc" type="button">Fechar</button></div>
   </dialog>
 
   <footer>
-    <p>Dados fictícios da Nimbus Varejo. O acesso é simulado pelo seletor de usuário.</p>
+    <p>Dados fictícios. Nimbus Varejo, DataPonte e as pessoas citadas não existem.</p>
     <p>R² Solutions Group – Tech &amp; Consulting</p>
   </footer>
-  <script src="app.js" type="module"></script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>
