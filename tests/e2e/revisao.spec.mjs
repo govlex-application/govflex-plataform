@@ -149,3 +149,98 @@ test("cadastro e upload de arquivo pela interface", async ({ page }) => {
     ),
   ).toBe(true);
 });
+
+test("dicas guiadas em balão no primeiro contato e reabertura", async ({
+  page,
+}) => {
+  await page.goto("/workspace.html");
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  const bubble = page.locator(".tour-bubble");
+  await expect(bubble).toBeVisible();
+  await expect(bubble.locator(".tour-title")).toHaveText("Cadastrar contrato");
+  await expect(page.locator("#newContract")).toHaveClass(/tour-target/);
+
+  await bubble.getByRole("button", { name: "Próximo" }).click();
+  await expect(bubble.locator(".tour-title")).toHaveText("Buscar na carteira");
+  await expect(page.locator("#search")).toHaveClass(/tour-target/);
+
+  await bubble.getByRole("button", { name: "Anterior" }).click();
+  await expect(bubble.locator(".tour-title")).toHaveText("Cadastrar contrato");
+
+  await page.getByRole("button", { name: "Novo", exact: true }).click();
+  await expect(page.locator("#createDialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#createDialog")).toBeHidden();
+  await expect(bubble).toBeVisible();
+  await expect(bubble.locator(".tour-title")).toHaveText("Cadastrar contrato");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  await bubble.getByRole("button", { name: "Pular" }).click();
+  await expect(bubble).toBeHidden();
+
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Contratos", exact: true }),
+  ).toBeVisible();
+  await expect(bubble).toBeHidden();
+
+  if ((await page.locator("#contracts button").count()) === 0) {
+    await page
+      .getByRole("button", { name: "Carregar exemplos das suas carteiras" })
+      .click();
+  } else {
+    await page.locator("#contracts button").first().click();
+  }
+  await expect(page.locator('[data-tour="documentos"]')).toBeVisible();
+
+  await page.getByRole("button", { name: "Guia da página" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(bubble).toBeVisible();
+  const stepText = await bubble.locator(".tour-step").textContent();
+  const total = Number(stepText.match(/de (\d+)/)?.[1] || 0);
+  expect(total).toBeGreaterThanOrEqual(10);
+  await page.keyboard.press("ArrowRight");
+  await expect(bubble.locator(".tour-title")).toHaveText("Buscar na carteira");
+  await page.keyboard.press("Escape");
+  await expect(bubble).toBeHidden();
+  await expect(page.locator("#startTour")).toBeFocused();
+
+  await page.goto("/demo.html");
+  await page.locator('[data-perfil="ana.souza"]').click();
+  const demoBubble = page.locator(".tour-bubble");
+  await expect(demoBubble).toBeVisible();
+  await expect(demoBubble.locator(".tour-title")).toHaveText(
+    "Dados do contrato",
+  );
+  await demoBubble.getByRole("button", { name: "Próximo" }).click();
+  await expect(demoBubble.locator(".tour-title")).toHaveText(
+    "Roteiro dos testes",
+  );
+  await demoBubble.getByRole("button", { name: "Próximo" }).click();
+  await demoBubble.getByRole("button", { name: "Próximo" }).click();
+  await expect(demoBubble.locator(".tour-title")).toHaveText(
+    "Registro de atos",
+  );
+  await page.locator("#teste1").click();
+  await expect(page.locator("#resultado")).toBeVisible();
+  await expect(demoBubble.locator(".tour-title")).toHaveText(
+    "Registro de atos",
+  );
+  await demoBubble.getByRole("button", { name: "Pular" }).click();
+  await expect(demoBubble).toBeHidden();
+  await page.getByRole("button", { name: "Guia da página" }).click();
+  await expect(demoBubble).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+});

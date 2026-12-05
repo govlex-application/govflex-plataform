@@ -1,5 +1,7 @@
 // R² Solutions Group – Tech & Consulting
 // Tela da conferência. Tudo que aparece aqui vem pronto da regra no servidor; a tela só mostra.
+import { createTour } from './tour.js';
+
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -26,6 +28,61 @@ let perfilEscolhido = null;
 const perfilId = () => perfilEscolhido;
 const perfilAtual = () => perfis.find((p) => p.id === perfilId());
 const mostrar = (id, sim) => $(id).classList.toggle('oculto', !sim);
+
+const tourDemo = createTour({
+  storageKey: 'govflex_tour_demo_v1',
+  steps: [
+    {
+      id: 'contrato',
+      selector: '#cartaoContrato',
+      title: 'Dados do contrato',
+      text: 'Resumo do contrato fictício conferido, com partes, valor, carteira e versão final cadastrada.',
+      placement: 'bottom',
+    },
+    {
+      id: 'roteiro',
+      selector: '#roteiro',
+      title: 'Roteiro dos testes',
+      text: 'Alterne entre o Teste 1, com versão aprovada, e o Teste 2, com versão mais recente sem aprovação.',
+      placement: 'bottom',
+    },
+    {
+      id: 'conferir',
+      selector: '#conferir',
+      title: 'Conferir envio',
+      text: 'Execute as verificações da política POL-JUR-007 para saber se o contrato está liberado ou tem pendências.',
+      placement: 'right',
+    },
+    {
+      id: 'enviar',
+      selector: '#enviar',
+      title: 'Enviar para assinatura',
+      text: 'O envio simulado só fica disponível quando não há pendência e o perfil tem permissão do Jurídico.',
+      placement: 'top',
+    },
+    {
+      id: 'pergunta',
+      selector: '#pergunta',
+      title: 'Pergunte à IA',
+      text: 'Tire dúvidas sobre o contrato, os documentos listados, as políticas e o registro de atos.',
+      placement: 'top',
+    },
+    {
+      id: 'atos',
+      selector: '#tAtos',
+      title: 'Registro de atos',
+      text: 'Acompanhe as consultas, verificações e tentativas de envio registradas para o perfil atual.',
+      placement: 'bottom',
+    },
+    {
+      id: 'trocar',
+      selector: '#trocar',
+      title: 'Trocar perfil',
+      text: 'Mude de perfil para testar carteiras e permissões diferentes de consulta e envio.',
+      placement: 'bottom',
+    },
+  ],
+});
 
 // A API da demo fica em /api/demo e a identidade vem da sessão, nunca do corpo da requisição.
 const CABECALHOS = { 'content-type': 'application/json', 'x-govflex-request': '1' };
@@ -167,6 +224,7 @@ function desenhar(c, perguntou) {
 
   mostrar('resultado', true);
   $('veredito').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  tourDemo.refresh();
 }
 
 let refazer = null;
@@ -264,13 +322,16 @@ async function entrarComo(id) {
     document.body.classList.remove('sem-perfil');
     mostrar('quemAtivo', true);
     window.scrollTo(0, 0);
+    tourDemo.start(false);
   } catch {
     mostrar('falhaEntrada', true);
   }
 }
 
 $('entrada').addEventListener('click', (e) => { const b = e.target.closest('[data-perfil]'); if (b) entrarComo(b.dataset.perfil); });
+$('guiaDemo').addEventListener('click', () => tourDemo.start(true));
 $('trocar').addEventListener('click', () => {
+  tourDemo.stop(false);
   limpar();
   perfilEscolhido = null;
   mostrar('quemAtivo', false);
