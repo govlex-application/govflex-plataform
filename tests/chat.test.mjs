@@ -632,7 +632,7 @@ test("chat simulado busca cláusula de multa em vez do valor total, combina valo
   assert.doesNotMatch(rMulta.resposta, /Valores cadastrados nos contratos autorizados/);
   assert.match(rMulta.resposta, /multa/i);
 
-  // 2) Pergunta combinando valor e prazo responde com os dois
+  // 2) Pergunta combinando valor e prazo (ou preço e multa) responde com os dois
   const rCombinada = await conversarSobreContratos({
     state,
     user: ana,
@@ -641,6 +641,16 @@ test("chat simulado busca cláusula de multa em vez do valor total, combina valo
   });
   assert.match(rCombinada.resposta, /Valores cadastrados/);
   assert.match(rCombinada.resposta, /Trechos encontrados/);
+
+  const dataPonte = state.contratos.find((c) => /DataPonte/.test(c.contraparte));
+  const rPrecoMulta = await conversarSobreContratos({
+    state,
+    user: ana,
+    contratoId: dataPonte.id,
+    mensagem: "Qual o preço do contrato e a multa de rescisão?",
+  });
+  assert.match(rPrecoMulta.resposta, /Valores cadastrados/);
+  assert.match(rPrecoMulta.resposta, /multa/i);
 
   // 3) Pergunta sobre prazo de pagamento quando a minuta só fala em prazo de entrega avisa que "pagamento" não apareceu
   const rParcial = await conversarSobreContratos({

@@ -863,7 +863,7 @@ function respostaLocal({
   };
 
   const pedeValorClausula =
-    /\b(multa|penalidade|indenizacao|limite|teto|desconto|juros|parcela|fatura|reembolso|clausula)\b/.test(
+    /\bvalor(?:es)?\s+(?:da|do|de)\s+(?:multa|penalidade|indenizacao|limite|teto|desconto|juros|parcela|fatura|reembolso|clausula)\b/.test(
       normMsg,
     );
   if (
@@ -889,6 +889,10 @@ function respostaLocal({
           contratosCitados: citados,
         };
       }
+      return {
+        texto: `${blocoValor}\n\nObservação: não encontrei menção a ${termosExtras.map((t) => `"${t}"`).join(", ")} nas minutas autorizadas.`,
+        contratosCitados: citados,
+      };
     }
     return {
       texto: blocoValor,
