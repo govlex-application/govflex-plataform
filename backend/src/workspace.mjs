@@ -979,7 +979,7 @@ export async function operar({ repo, user, acao, body, chamarModelo }) {
       fechouDevolucao,
     });
   } else if (acao === "parecer_area") {
-    exigePapel(user, "revisor", "aprovador");
+    revisor(user);
     const v = c.versoes.at(-1);
     if (!v) throw erro(409, "Anexe uma minuta antes de registrar ciência de área.");
     const area = texto(body.area, 120);
