@@ -237,6 +237,8 @@ test('perfil sem acesso não recebe dado do contrato em nenhuma rota', async () 
   const doc = await chamar('GET', '/api/documento', null, { usuarioId: 'ana.souza', id: 'D2' });
   assert.match(doc.conteudo, /Versão 4/);
   assert.equal((await chamar('GET', '/api/documento', null, { usuarioId: 'ana.souza', id: 'D99' })).status, 404);
+  // tela ainda mostrando a v3 depois de o cenário mudar: não abre a v4 no lugar
+  assert.equal((await chamar('GET', '/api/documento', null, { usuarioId: 'ana.souza', id: 'D2', versao: 'v3' })).status, 409);
 });
 
 test('corpo que não é objeto JSON não derruba a API', async () => {

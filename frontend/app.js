@@ -205,7 +205,7 @@ async function confirmarEnvio() {
 
 async function abrirDocumento(id) {
   let d;
-  try { d = await api(`/api/documento?usuarioId=${encodeURIComponent(perfilId())}&id=${encodeURIComponent(id)}`); } catch { d = { erro: 'Documento não encontrado.' }; }
+  try { d = await api(`/api/documento?usuarioId=${encodeURIComponent(perfilId())}&id=${encodeURIComponent(id)}&versao=${encodeURIComponent(ultima?.contrato?.versaoFinal || '')}`); } catch { d = { erro: 'Documento não encontrado.' }; }
   $('docTitulo').textContent = d.erro ? 'Documento' : d.titulo;
   $('docMeta').textContent = d.erro ? d.erro : [`Origem: ${d.origem}`, d.hashSha256 ? `Código de integridade (SHA-256): ${d.hashSha256}` : null, `Lido em ${d.lidoEm} (horário de Brasília)`].filter(Boolean).join(' · ');
   $('docConteudo').textContent = d.erro ? '' : d.conteudo;

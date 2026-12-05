@@ -145,6 +145,10 @@ export async function handler(evento) {
     if (metodo === 'GET' && caminho === '/api/documento') {
       const c = await conferirContrato({ fontes, usuarioId, contratoId, agora });
       if (!temAcesso(c)) return resposta(403, { erro: 'Documento não disponível para o seu perfil.' });
+      // o documento tem que ser o da conferência que está na tela, não o de um cenário trocado depois
+      if (query.versao && query.versao !== c.contrato.versaoFinal) {
+        return resposta(409, { erro: 'O contrato mudou desde esta conferência. Confira de novo antes de abrir o documento.' });
+      }
       const doc = c.documentos.find((d) => d.id === String(query.id || ''));
       const fonte = doc ? await fontes.ler(doc.chave) : null;
       if (!fonte) return resposta(404, { erro: 'Documento não encontrado.' });
