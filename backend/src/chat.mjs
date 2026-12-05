@@ -841,12 +841,15 @@ function respostaLocal({
     for (const c of alvo) {
       const hits = buscarSegmentosPorPalavras(c, termos);
       for (const h of hits) {
-        const comb = normalizar(`${h.segmento.local} ${h.segmento.texto}`);
+        const trechoExibido = recortarTrecho(h.segmento.texto, termos, 260)
+          .replace(/\s+/g, " ")
+          .trim();
+        const combExibido = normalizar(`${h.segmento.local} ${trechoExibido}`);
         for (const t of termos) {
-          if (comb.includes(t)) termosEncontrados.add(t);
+          if (combExibido.includes(t)) termosEncontrados.add(t);
         }
         achados.push(
-          `- ${c.contraparte} (versão ${h.versao.numero}, ${h.segmento.local}): ${recortarTrecho(h.segmento.texto, termos, 260).replace(/\s+/g, " ").trim()}`,
+          `- ${c.contraparte} (versão ${h.versao.numero}, ${h.segmento.local}): ${trechoExibido}`,
         );
         if (!citadosB.some((x) => x.id === c.id)) {
           citadosB.push({

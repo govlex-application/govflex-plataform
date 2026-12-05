@@ -540,6 +540,17 @@ test("busca em páginas longas recorta janela ao redor da cláusula encontrada",
     mensagem: "O que diz sobre rescisão?",
   });
   assert.match(rSim.resposta, /multa rescisória de 15%/);
+
+  // Se o recorte exibir apenas um dos dois termos buscados em página longa, avisa o termo que ficou de fora
+  state.contratos[0].versoes[0].segmentos[0].texto =
+    `Cláusula 1 - Prazo de entrega: 10 dias úteis. ${"Disposições gerais aplicáveis ao contrato. ".repeat(15)}Cláusula 9 - Pagamento em 30 dias após nota fiscal.`;
+  const rCorteParcial = await conversarSobreContratos({
+    state,
+    user: carla,
+    contratoId: "ctr-longo",
+    mensagem: "Qual o prazo de pagamento?",
+  });
+  assert.match(rCorteParcial.resposta, /não encontrei menção a "pagamento"/i);
 });
 
 test("chat informa quando nova minuta ainda não foi comparada em vez de dizer que não há alterações", async () => {
