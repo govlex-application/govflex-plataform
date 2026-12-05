@@ -33,7 +33,7 @@ a { color:var(--acento); }
 :focus-visible { outline:3px solid var(--acento); outline-offset:3px; }
 
 /* Vidro: preenchimento translúcido, desfoque, borda clara e brilho no topo. */
-.login, .sidebar, .panel, .contract, .counts span, .empty, .diff {
+.login, .sidebar, .panel, .counts span, .empty {
   background:var(--vidro); border:1px solid var(--vidro-borda); box-shadow:var(--vidro-sombra);
   -webkit-backdrop-filter:blur(20px) saturate(145%); backdrop-filter:blur(20px) saturate(145%);
 }
@@ -87,11 +87,12 @@ p { margin:8px 0 14px; }
 .sidebar h2 { font-size:1.15rem; margin:0; }
 .sidebar a { font-size:.85rem; font-weight:600; }
 #contracts { display:grid; gap:10px; }
-.contract { width:100%; color:var(--tinta); text-align:left; padding:14px 15px; border-radius:var(--raio-p); font-weight:600; background:rgba(255,255,255,.45); }
-.contract:hover { background:rgba(255,255,255,.7); }
-.contract.active, .contract.active:hover { background:var(--marinho); color:#fff; border-color:var(--marinho); box-shadow:0 8px 20px rgba(15,37,61,.25); padding:14px 15px; }
+/* Itens dentro de um painel não ganham caixa própria: separam-se por linha e cor. */
+.contract { width:100%; color:var(--tinta); text-align:left; padding:12px 4px 12px 12px; border:0; border-left:3px solid transparent; border-top:1px solid var(--linha); border-radius:0; background:none; box-shadow:none; font-weight:600; min-height:0; }
+.contract:hover { background:none; color:var(--acento); }
+.contract.active, .contract.active:hover { background:none; color:var(--marinho); border-left-color:var(--marinho); box-shadow:none; }
 .contract small { display:block; color:var(--suave); font-weight:400; margin-top:6px; }
-.contract.active small { color:#CBD5E1; }
+.contract.active small { color:var(--suave); }
 main { min-width:0; }
 main > h1:first-child, main > .row:first-child { margin-top:0; }
 
@@ -102,8 +103,8 @@ section.panel, .panel { border-radius:var(--raio); padding:24px; margin-top:22px
 .empty { border-radius:var(--raio); padding:60px 20px; text-align:center; color:var(--suave); }
 .empty h1 { margin-top:0; color:var(--tinta); }
 .badge { display:inline-block; border-radius:999px; padding:3px 11px; font-size:.8rem; font-weight:700; background:rgba(214,238,248,.7); color:var(--marinho); border:1px solid rgba(54,122,164,.35); }
-.warning { border-radius:12px; border:1px solid rgba(146,64,14,.22); border-left:4px solid #B45309; background:rgba(253,230,138,.55); color:#5B3A00; padding:12px 15px; margin:12px 0; }
-.success { border-radius:12px; border:1px solid rgba(22,101,52,.22); border-left:4px solid #166534; background:rgba(187,247,208,.6); color:#14532D; padding:12px 15px; }
+.warning { border-left:3px solid #B45309; color:#5B3A00; padding:2px 0 2px 12px; margin:12px 0; }
+.success { border-left:3px solid #166534; color:#14532D; padding:2px 0 2px 12px; }
 .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
 .version { border-top:1px solid var(--linha); padding:14px 0; }
 .version .hash { font-family:ui-monospace, monospace; font-size:.75rem; word-break:break-all; color:var(--suave); }
@@ -111,15 +112,15 @@ details > summary { cursor:pointer; font-weight:600; padding:10px 0; color:var(-
 details > form { padding:12px 0; }
 
 /* Comparação de versões */
-.diff { border-radius:var(--raio-p); margin:16px 0; overflow:hidden; }
-.diff header { padding:12px 16px; background:rgba(255,255,255,.45); border-bottom:1px solid var(--linha); }
+.diff { margin:0; padding:18px 0; border-top:1px solid var(--linha); }
+.diff header { padding:0 0 12px; }
 .diff .grid { gap:0; }
-.before, .after { padding:16px; min-width:0; }
+.before, .after { padding:12px 14px; min-width:0; }
 .before { background:rgba(254,205,211,.45); border-right:1px solid var(--linha); }
 .after { background:rgba(187,247,208,.45); }
 .diff pre { white-space:pre-wrap; font:inherit; font-size:.9rem; max-height:360px; overflow:auto; margin:8px 0; }
-.diff .analysis, .diff .review { padding:16px; border-top:1px solid var(--linha); }
-blockquote { margin:10px 0; padding:8px 12px; border-radius:12px; background:rgba(255,255,255,.4); border:1px solid rgba(255,255,255,.55); border-left:3px solid var(--acento); font-size:.9rem; white-space:pre-wrap; color:var(--suave); }
+.diff .analysis, .diff .review { padding:14px 0 0; }
+blockquote { margin:10px 0; padding:2px 0 2px 12px; border-left:3px solid var(--acento); font-size:.9rem; white-space:pre-wrap; color:var(--suave); }
 .citation { font-size:.8rem; overflow-wrap:anywhere; }
 .log { border-top:1px solid var(--linha); padding:10px 0; font-size:.9rem; }
 
