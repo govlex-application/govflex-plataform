@@ -63,6 +63,10 @@ export async function handler(evento) {
 
     // troca, de uma vez, todas as fontes que variam com o cenário e reinicia o envio
     if (metodo === 'POST' && caminho === '/api/cenario') {
+      // quem não tem acesso ao contrato não reinicia o cenário nem apaga um envio registrado
+      if (!temAcesso(await conferirContrato({ fontes, usuarioId, contratoId, agora }))) {
+        return resposta(403, { ok: false, mensagem: 'Seu perfil não tem acesso a este contrato.' });
+      }
       const n = Number(corpo.cenario) === 2 ? 2 : 1;
       await aplicarCenario(fontes, n);
       await trilha.registrar({ tipo: 'cenario', contratoId, texto: `Cenário da demonstração alterado: Teste ${n}.` });

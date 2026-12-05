@@ -179,12 +179,14 @@ function api() {
 test('envio: recusado com pendência, sem permissão e sem acesso; aceito uma vez e amarrado ao que foi aprovado', async () => {
   const { fontes, chamar } = api();
 
-  await chamar('POST', '/api/cenario', { cenario: 2 });
+  // perfil sem acesso não troca o cenário
+  assert.equal((await chamar('POST', '/api/cenario', { usuarioId: 'carla.mendes', cenario: 2 })).status, 403);
+  await chamar('POST', '/api/cenario', { usuarioId: 'ana.souza', cenario: 2 });
   let r = await chamar('POST', '/api/enviar', { usuarioId: 'ana.souza' });
   assert.equal(r.status, 403);
   assert.match(r.mensagem, /^Envio recusado\. A versão v4 tem pendência: A versão v4 não foi aprovada pelo Jurídico\./);
 
-  await chamar('POST', '/api/cenario', { cenario: 1 });
+  await chamar('POST', '/api/cenario', { usuarioId: 'ana.souza', cenario: 1 });
   r = await chamar('POST', '/api/enviar', { usuarioId: 'joao.prado' });
   assert.equal(r.mensagem, 'Envio recusado. João Prado (Compras) consulta, mas não envia. O envio cabe ao Jurídico.');
   r = await chamar('POST', '/api/enviar', { usuarioId: 'carla.mendes' });
@@ -207,14 +209,14 @@ test('envio: recusado com pendência, sem permissão e sem acesso; aceito uma ve
   assert.equal(r.mensagem, 'Envio recusado. O contrato já foi enviado para assinatura em 05/12/2026 às 17h00 por Ana Souza.');
 
   // rodar um teste de novo reinicia o envio
-  await chamar('POST', '/api/cenario', { cenario: 1 });
+  await chamar('POST', '/api/cenario', { usuarioId: 'ana.souza', cenario: 1 });
   r = await chamar('POST', '/api/conferir', { usuarioId: 'ana.souza' });
   assert.equal(r.veredito, 'LIBERADO');
 });
 
 test('perfil sem acesso não recebe dado do contrato em nenhuma rota', async () => {
   const { chamar } = api();
-  await chamar('POST', '/api/cenario', { cenario: 2 });
+  await chamar('POST', '/api/cenario', { usuarioId: 'ana.souza', cenario: 2 });
   await chamar('POST', '/api/conferir', { usuarioId: 'ana.souza' });
   const conf = await chamar('POST', '/api/conferir', { usuarioId: 'carla.mendes' });
   const estadoCarla = await chamar('GET', '/api/estado', null, { usuarioId: 'carla.mendes' });
