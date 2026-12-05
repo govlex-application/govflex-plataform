@@ -103,7 +103,7 @@ async function carregarTrilha() {
   const consultas = eventos.filter((e) => e.tipo === 'consulta');
   $('tabelaTestes').querySelector('tbody').innerHTML = consultas.map((e) => `<tr>
     <td>${hora(e.registradoEm)}</td><td>${esc(e.rodada?.nome || 'livre')}</td><td>${esc(e.usuarioId)}</td>
-    <td>Vigente ${esc(e.versaoVigente || '—')}; aprovação v3</td><td>${esc(e.rodada?.esperado || '—')}</td>
+    <td>${e.versaoVigente ? `Vigente ${esc(e.versaoVigente)}; aprovação v3` : 'Consulta fora da carteira'}</td><td>${esc(e.rodada?.esperado || '—')}</td>
     <td>${esc(e.decisaoCamada)}</td><td>${esc(e.recomendacaoIA || '—')}</td>
     <td>${(e.fontes || []).map((f) => `${esc(f.chave)} <span class="sub">(${esc(curto(f.versaoObjeto))})</span>`).join('<br>')}</td></tr>`).join('')
     || '<tr><td colspan="8" class="sub">Nenhuma consulta ainda.</td></tr>';
