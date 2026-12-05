@@ -25,6 +25,20 @@
 .heroi h1 { max-width:16ch; }
 .acoes { display:flex; flex-wrap:wrap; gap:10px; margin:20px 0 14px; }
 
+.video-quadro {
+  border-radius:var(--raio);
+  overflow:hidden;
+  background:#0F253D;
+  border:1px solid var(--vidro-borda);
+  box-shadow:0 22px 50px rgba(15,37,61,.22);
+}
+.video-quadro video {
+  display:block;
+  width:100%;
+  aspect-ratio:16 / 9;
+  background:#0F253D;
+}
+
 /* Ilustração Fontes, Contexto e IA, igual à da tela de consulta */
 .camadas { display:none; flex:0 0 auto; width:clamp(240px, 26vw, 340px); align-items:center; gap:8px; margin:0; }
 .camadas svg { width:72%; height:auto; overflow:visible; }

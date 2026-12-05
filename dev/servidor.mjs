@@ -10,6 +10,8 @@ const TIPOS = {
   ".css": "text/css; charset=utf-8",
   ".svg": "image/svg+xml",
   ".woff2": "font/woff2",
+  ".mp4": "video/mp4",
+  ".jpg": "image/jpeg",
 };
 const porta = Number(process.env.PORT || 5173);
 createServer(async (req, res) => {
@@ -50,11 +52,32 @@ createServer(async (req, res) => {
       return res.end("Arquivo não encontrado.");
     }
     const content = await readFile(file);
-    res.writeHead(200, {
+    const headers = {
       "content-type": TIPOS[extname(file)],
+      "accept-ranges": "bytes",
       "x-content-type-options": "nosniff",
       "content-security-policy":
-        "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+        "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; media-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+    };
+    const range = req.headers.range;
+    if (range) {
+      const m = /^bytes=(\d+)-(\d*)$/.exec(range);
+      if (m) {
+        const start = Number(m[1]);
+        const end = m[2] ? Math.min(Number(m[2]), content.length - 1) : content.length - 1;
+        if (start <= end && start < content.length) {
+          res.writeHead(206, {
+            ...headers,
+            "content-range": `bytes ${start}-${end}/${content.length}`,
+            "content-length": String(end - start + 1),
+          });
+          return res.end(content.subarray(start, end + 1));
+        }
+      }
+    }
+    res.writeHead(200, {
+      ...headers,
+      "content-length": String(content.length),
     });
     res.end(content);
   } catch {
