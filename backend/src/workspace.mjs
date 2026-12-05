@@ -104,12 +104,17 @@ async function aplicarMarcaDagua(v) {
     const inicioCorpo = corpo.index + corpo[0].length;
     const fimCorpo = xml.indexOf("</w:body>", inicioCorpo);
     const conteudoCorpo = xml.slice(inicioCorpo, fimCorpo);
-    const secaoFinal = conteudoCorpo.match(
-      /<w:sectPr\b(?:[^>]*\/>|[^>]*>[\s\S]*?<\/w:sectPr>)\s*$/,
-    );
+    const inicioSecaoFinal = conteudoCorpo.lastIndexOf("<w:sectPr");
+    const secaoFinal =
+      inicioSecaoFinal >= 0 &&
+      /^<w:sectPr\b(?:[^>]*\/>|[^>]*>[\s\S]*?<\/w:sectPr>)\s*$/.test(
+        conteudoCorpo.slice(inicioSecaoFinal),
+      )
+        ? inicioSecaoFinal
+        : -1;
     xml = `${xml.slice(0, inicioCorpo)}${paragrafo}${xml.slice(inicioCorpo)}`;
-    if (secaoFinal) {
-      const posicaoSecao = inicioCorpo + secaoFinal.index + paragrafo.length;
+    if (secaoFinal >= 0) {
+      const posicaoSecao = inicioCorpo + secaoFinal + paragrafo.length;
       xml = `${xml.slice(0, posicaoSecao)}${paragrafo}${xml.slice(posicaoSecao)}`;
     } else {
       const fimComMarca = xml.indexOf("</w:body>", inicioCorpo);
