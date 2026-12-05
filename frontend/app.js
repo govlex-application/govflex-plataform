@@ -218,13 +218,39 @@ function status(c) {
     return "Alterado após aprovação";
   return c.versoes.length ? "Aguardando revisão" : "Sem minuta";
 }
-function buscarTrecho(texto, query) {
-  if (!query || !texto) return "";
-  const idx = texto.toLowerCase().indexOf(query);
-  if (idx < 0) return "";
-  const ini = Math.max(0, idx - 30);
-  const fim = Math.min(texto.length, idx + query.length + 50);
-  return `${ini > 0 ? "..." : ""}${texto.slice(ini, fim).replace(/\s+/g, " ").trim()}${fim < texto.length ? "..." : ""}`;
+let searchHits = {};
+let searchQuery = "";
+let searchTimer = null;
+async function buscarNoServidor(query) {
+  if (query.length < 2) {
+    searchHits = {};
+    searchQuery = "";
+    renderList();
+    return;
+  }
+  try {
+    const res = await api("buscar", { termo: query });
+    if ($("search").value.trim().toLowerCase() !== query) return;
+    searchHits = Object.fromEntries(
+      (res.resultados || []).map((r) => [r.contratoId, r.trecho]),
+    );
+    searchQuery = query;
+    renderList();
+  } catch {
+    // Mantém filtro local por contraparte e objeto caso a busca textual falhe.
+  }
+}
+function onSearchInput() {
+  const query = $("search").value.trim().toLowerCase();
+  if (searchTimer) clearTimeout(searchTimer);
+  if (query.length < 2) {
+    searchHits = {};
+    searchQuery = "";
+    renderList();
+    return;
+  }
+  renderList();
+  searchTimer = setTimeout(() => buscarNoServidor(query), 120);
 }
 function renderList() {
   const query = $("search").value.trim().toLowerCase(),
@@ -244,11 +270,14 @@ function renderList() {
   $("walletMetrics").textContent =
     `${total} contrato(s) · ${emRevisao} em revisão · ${emAprovacao} aguardando aprovação${alertasAltos ? ` · ${alertasAltos} alerta(s) de risco alto` : ""}`;
   const list = data.contratos
-    .filter((c) =>
-      (c.objeto + " " + c.contraparte + " " + (c.indiceTexto || ""))
-        .toLowerCase()
-        .includes(query),
-    )
+    .filter((c) => {
+      if (!query) return true;
+      const meta = (c.objeto + " " + c.contraparte).toLowerCase();
+      return (
+        meta.includes(query) ||
+        Boolean(searchQuery === query && searchHits[c.id])
+      );
+    })
     .filter(
       (c) =>
         filter === "todos" ||
@@ -263,8 +292,9 @@ function renderList() {
       .map((c) => {
         const hit =
           query &&
-          !(c.objeto + " " + c.contraparte).toLowerCase().includes(query)
-            ? buscarTrecho(c.indiceTexto, query)
+          !(c.objeto + " " + c.contraparte).toLowerCase().includes(query) &&
+          searchQuery === query
+            ? searchHits[c.id] || ""
             : "";
         return `<button class="contract ${selected === c.id ? "active" : ""}" data-select="${c.id}">${esc(c.contraparte)}<small>${esc(c.objeto)}</small><small>${esc(status(c))}</small>${hit ? `<small class="search-hit">Trecho: ${esc(hit)}</small>` : ""}</button>`;
       })
@@ -570,7 +600,7 @@ function selecionarContrato(e) {
 }
 $("contracts").onclick = selecionarContrato;
 $("returned").onclick = selecionarContrato;
-$("search").oninput = renderList;
+$("search").oninput = onSearchInput;
 $("filter").onchange = renderList;
 $("refresh").onclick = () => busy(refresh, "Atualizando carteira…");
 $("newContract").onclick = () => $("createDialog").showModal();
@@ -865,6 +895,9 @@ async function enter() {
     $("switchProfile").onclick = () => {
       tour.stop(false);
       resetChat();
+      searchHits = {};
+      searchQuery = "";
+      $("search").value = "";
       selected = null;
       source = null;
       brainResults = {};

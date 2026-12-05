@@ -133,7 +133,7 @@ export async function handler(input) {
       );
     if (
       method === "POST" &&
-      /^\/api\/(criar|anexar|politica|comparar|revisar|solicitar|responder|aprovar|revogar|encaminhar|consultar|chat|aplicar_playbook|gerar_minuta|parecer_area)$/.test(
+      /^\/api\/(criar|anexar|politica|comparar|revisar|solicitar|responder|aprovar|revogar|encaminhar|consultar|chat|buscar|aplicar_playbook|gerar_minuta|parecer_area)$/.test(
         path,
       )
     ) {

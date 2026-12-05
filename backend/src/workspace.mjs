@@ -312,7 +312,6 @@ function summary(c) {
     trilhasAprovacao,
     obrigacoes: extrairObrigacoes(atual?.texto || ""),
     alertasSla: calcularAlertasSla(c, compAtual, trilhasAprovacao),
-    indiceTexto: atual?.texto || "",
   };
 }
 export function visao(state, user) {
@@ -373,6 +372,26 @@ export async function operar({ repo, user, acao, body, chamarModelo }) {
     registrar(state, user, c, "contrato_criado");
     await gravar(repo, state, user);
     return summary(c);
+  }
+  if (acao === "buscar") {
+    const termo =
+      typeof body.termo === "string" ? body.termo.trim().slice(0, 160) : "";
+    if (termo.length < 2) return { termo, resultados: [] };
+    const needle = termo.toLowerCase();
+    const resultados = [];
+    for (const item of state.contratos) {
+      if (!user.carteiras.includes(item.carteira)) continue;
+      const atual = item.versoes.at(-1);
+      const corpo = atual?.texto || "";
+      if (!corpo) continue;
+      const idx = corpo.toLowerCase().indexOf(needle);
+      if (idx < 0) continue;
+      const ini = Math.max(0, idx - 30);
+      const fim = Math.min(corpo.length, idx + needle.length + 50);
+      const trecho = `${ini > 0 ? "..." : ""}${corpo.slice(ini, fim).replace(/\s+/g, " ").trim()}${fim < corpo.length ? "..." : ""}`;
+      resultados.push({ contratoId: item.id, trecho });
+    }
+    return { termo, resultados };
   }
   if (acao === "chat") {
     const mensagem = texto(body.mensagem, 1000);
