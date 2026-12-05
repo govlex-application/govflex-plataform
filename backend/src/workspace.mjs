@@ -453,73 +453,130 @@ export async function operar({ repo, user, acao, body, chamarModelo }) {
   await gravar(repo, state, user);
   return summary(c);
 }
-export async function carregarExemplo(repo, user) {
-  if (!user.simulado)
-    throw erro(403, "Exemplo disponível apenas na demonstração.");
-  const state = await repo.ler(user.organizacao);
-  if (!user.carteiras.includes("Fornecedores TI"))
-    throw erro(403, "Escolha um perfil da carteira Fornecedores TI.");
-  if (state.contratos.some((c) => c.exemplo))
-    throw erro(409, "O exemplo já está na carteira.");
-  const versions = [];
-  for (const num of [3, 4]) {
-    const bytes = await readFile(
-      new URL(`../../fontes/drive/CTR-2026-0147_v${num}.md`, import.meta.url),
-    );
-    versions.push({
-      ...(await extrair({
-        nome: `CTR-2026-0147_v${num}.md`,
-        base64: bytes.toString("base64"),
-      })),
-      id: id(),
-      numero: versions.length + 1,
-      tipo: "minuta",
-      autor: user.id,
-      data: now(),
-    });
-  }
-  const p = {
-    id: id(),
-    titulo: "Orientação de contratação de nuvem (fictícia)",
-    texto:
-      "Para contratos de nuvem da carteira Fornecedores TI, revisar limite de responsabilidade, prazo de notificação de incidentes e aviso de rescisão. Mudanças nessas condições exigem nova revisão do Jurídico. Aprovações são específicas por versão e arquivo.",
-    inicio: "2026-01-01",
-    fim: "2027-12-31",
-    autor: user.id,
-    data: now(),
-  };
-  p.hash = hash(p.texto);
-  const c = {
-    id: id(),
-    exemplo: true,
-    organizacao: user.organizacao,
+const EXEMPLOS = [
+  {
+    id: "CTR-2026-0147",
     carteira: "Fornecedores TI",
+    arquivos: [3, 4].map((n) => `CTR-2026-0147_v${n}.md`),
     objeto: "Serviços de nuvem para o e-commerce",
     contraparte: "DataPonte Tecnologia (fictícia)",
     valor: 1200000,
-    moeda: "BRL",
-    criadoPor: user.id,
-    criadoEm: now(),
-    versoes: versions,
-    politicas: [p],
-    comparacoes: [],
-    solicitacoes: [],
-    encaminhamentos: [],
-    aprovacoes: [
-      {
+    tituloOrientacao: "Orientação de contratação de nuvem (fictícia)",
+    textoOrientacao:
+      "Para contratos de nuvem da carteira Fornecedores TI, revisar limite de responsabilidade, prazo de notificação de incidentes e aviso de rescisão. Mudanças nessas condições exigem nova revisão do Jurídico. Aprovações são específicas por versão e arquivo.",
+    versaoAprovada: 0,
+  },
+  {
+    id: "CTR-2026-0152",
+    carteira: "Agências",
+    arquivos: ["CTR-2026-0152_v1.md"],
+    objeto: "Campanha de Natal 2026",
+    contraparte: "Faro Criativo Comunicação (fictícia)",
+    valor: 380000,
+    tituloOrientacao: "Orientação para campanhas de marketing (fictícia)",
+    textoOrientacao:
+      "Para campanhas de marketing, confira o valor, o prazo e a aprovação das peças antes de seguir para aprovação final.",
+    versaoAprovada: 0,
+  },
+  {
+    id: "CTR-2026-0163",
+    carteira: "Logística",
+    arquivos: ["CTR-2026-0163_v1.md", "CTR-2026-0163_v2.md"],
+    objeto: "Transporte de mercadorias para lojas do Sudeste",
+    contraparte: "TransLeste Logística (fictícia)",
+    valor: 640000,
+    tituloOrientacao: "Orientação para transporte de mercadorias (fictícia)",
+    textoOrientacao:
+      "Para contratos de transporte, confira o prazo de entrega, a responsabilidade por avarias e o índice de reajuste.",
+    versaoAprovada: 0,
+  },
+];
+
+export const CONTRATOS_EXEMPLO = EXEMPLOS.map(({ id, contraparte }) => ({
+  id,
+  contraparte,
+}));
+
+export async function carregarExemplo(repo, user) {
+  if (!user.simulado)
+    throw erro(403, "Exemplos disponíveis apenas na demonstração.");
+  const state = await repo.ler(user.organizacao);
+  const disponiveis = EXEMPLOS.filter((exemplo) =>
+    user.carteiras.includes(exemplo.carteira),
+  );
+  if (!disponiveis.length)
+    throw erro(403, "Seu perfil não tem uma carteira com exemplo disponível.");
+  const pendentes = disponiveis.filter(
+    (exemplo) =>
+      !state.contratos.some(
+        (c) => c.exemplo && c.carteira === exemplo.carteira,
+      ),
+  );
+  if (!pendentes.length)
+    throw erro(409, "Os exemplos das suas carteiras já estão carregados.");
+
+  const carregados = [];
+  for (const exemplo of pendentes) {
+    const versions = [];
+    for (const arquivo of exemplo.arquivos) {
+      const bytes = await readFile(
+        new URL(`../../fontes/drive/${arquivo}`, import.meta.url),
+      );
+      versions.push({
+        ...(await extrair({
+          nome: arquivo,
+          base64: bytes.toString("base64"),
+        })),
         id: id(),
-        versaoId: versions[0].id,
-        hash: versions[0].hash,
-        politicaId: p.id,
-        aprovador: "marina.castro",
+        numero: versions.length + 1,
+        tipo: "minuta",
+        autor: user.id,
         data: now(),
-        justificativa: "Aprovação de referência para a demonstração.",
-        simulado: true,
-      },
-    ],
-  };
-  state.contratos.push(c);
-  registrar(state, user, c, "exemplo_carregado");
+      });
+    }
+    const p = {
+      id: id(),
+      titulo: exemplo.tituloOrientacao,
+      texto: exemplo.textoOrientacao,
+      inicio: "2026-01-01",
+      fim: "2027-12-31",
+      autor: user.id,
+      data: now(),
+    };
+    p.hash = hash(p.texto);
+    const c = {
+      id: id(),
+      exemplo: true,
+      organizacao: user.organizacao,
+      carteira: exemplo.carteira,
+      objeto: exemplo.objeto,
+      contraparte: exemplo.contraparte,
+      valor: exemplo.valor,
+      moeda: "BRL",
+      criadoPor: user.id,
+      criadoEm: now(),
+      versoes: versions,
+      politicas: [p],
+      comparacoes: [],
+      solicitacoes: [],
+      encaminhamentos: [],
+      aprovacoes: [
+        {
+          id: id(),
+          versaoId: versions[exemplo.versaoAprovada].id,
+          hash: versions[exemplo.versaoAprovada].hash,
+          politicaId: p.id,
+          aprovador: "marina.castro",
+          data: now(),
+          justificativa: "Aprovação de referência para a demonstração.",
+          simulado: true,
+        },
+      ],
+    };
+    state.contratos.push(c);
+    registrar(state, user, c, "exemplo_carregado");
+    carregados.push(c);
+  }
   await gravar(repo, state, user);
-  return summary(c);
+  return summary(carregados[0]);
 }

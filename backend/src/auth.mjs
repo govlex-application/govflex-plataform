@@ -11,7 +11,7 @@ export const perfis = [
     id: "ana.souza",
     nome: "Ana Souza",
     organizacao: "nimbus",
-    carteiras: ["Fornecedores TI"],
+    carteiras: ["Fornecedores TI", "Logística"],
     papel: "revisor",
     limite: 0,
   },

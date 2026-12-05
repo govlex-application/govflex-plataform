@@ -200,9 +200,16 @@ export async function conferirContrato({ fontes, usuarioId, contratoId, agora = 
 
     doc({ tipo: 'Aprovação do Jurídico', chave: apj.chave, papel: j2 ? 'sustenta' : 'nao_se_aplica',
       trecho: `${apj.id}: ${nomeAprovador} aprovou a versão ${apj.versao} em ${dataHoraBR(apj.aprovadoEm)}, válida até ${dataBR(apj.validaAte)}. Reserva: "${apj.textoDaReserva}"` });
-    const emails = await fontes.listar('email/');
-    if (emails[0] && (await ler(emails[0]))) {
-      doc({ tipo: 'Cópia da notificação por e-mail', chave: emails[0], papel: 'copia', trecho: 'Cópia da notificação enviada pelo fluxo de aprovações. Sozinha, não vale como aprovação.' });
+    let emailChave = null;
+    for (const chave of await fontes.listar('email/')) {
+      const fonte = await fontes.ler(chave);
+      if (fonte?.conteudo.match(/^Message-ID:\s*(.+)$/mi)?.[1].trim() === apj.registro?.notificacaoEmail) {
+        emailChave = chave;
+        break;
+      }
+    }
+    if (emailChave && await ler(emailChave)) {
+      doc({ tipo: 'Cópia da notificação por e-mail', chave: emailChave, papel: 'copia', trecho: 'Cópia da notificação enviada pelo fluxo de aprovações. Sozinha, não vale como aprovação.' });
     }
 
     if (!j2) {

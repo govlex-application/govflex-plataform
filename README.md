@@ -22,7 +22,7 @@ npm ci
 IA_SIMULADA=true npm run dev
 ```
 
-Abra http://localhost:5173 para a página inicial, /demo.html para a conferência de envio e /workspace.html para a revisão de contratos. O servidor local habilita o modo demo por padrão. Escolha Ana Souza para revisar e Marina Castro para aprovar. Carla Mendes pertence a outra carteira e não vê os contratos de TI. Use "Carregar exemplo fictício" para abrir duas minutas da DataPonte.
+Abra http://localhost:5173 para a página inicial, /demo.html para a conferência de envio e /workspace.html para a revisão de contratos. O servidor local habilita o modo demo por padrão. Escolha Ana Souza para revisar e Marina Castro para aprovar. O botão "Carregar exemplos das suas carteiras" abre os exemplos disponíveis para o perfil: DataPonte em Fornecedores TI, Faro Criativo em Agências e TransLeste em Logística. Ana vê DataPonte e TransLeste; Carla vê apenas Faro Criativo.
 
 A demo usa perfis e aprovações simulados. Com IA_SIMULADA=true, a interface identifica a análise simulada. Os dados locais ficam em .data/ e sobrevivem ao reinício. Não coloque documentos de clientes nesse modo.
 
@@ -100,6 +100,8 @@ A API usa a identidade da sessão, nunca usuarioId do corpo da requisição. Aut
 Uma solicitação precisa corresponder à última minuta e à orientação vigente. O solicitante não aprova sua própria solicitação. A alçada vem do perfil cadastrado no servidor. Uma nova versão ou orientação exige nova avaliação. A revogação bloqueia o encaminhamento. A API recusa operações com revisão antiga e encaminhamentos repetidos.
 
 O aplicativo verifica formato da saída da IA, referências e trechos literais. Essa verificação não comprova que o trecho sustenta a interpretação jurídica. O revisor precisa conferir o sentido antes de aprovar. O agente de revisão não recebe ferramentas para escrever, aprovar ou acessar outros contratos.
+
+Na pergunta livre da conferência de demonstração, referências a outro contrato são bloqueadas antes da IA (A5); se a resposta mencionar outro contrato, a explicação é descartada (A6).
 
 ## Ambiente corporativo
 

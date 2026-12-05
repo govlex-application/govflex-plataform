@@ -135,6 +135,17 @@ test('a IA não recebe e-mails nem texto de mensagem informal', async () => {
   assert.ok(!texto.includes('pode mandar pra assinatura'));
 });
 
+test('a cópia de e-mail corresponde ao Message-ID da aprovação', async () => {
+  const fontes = fontesEmMemoria(DIR);
+  await fontes.escrever(
+    'email/000-outra-aprovacao.eml',
+    'Message-ID: <aprovacao-diferente@example.test>\n\nMensagem de outro contrato.',
+  );
+  const r = await conferir(fontes);
+  const email = r.documentos.find((d) => d.tipo === 'Cópia da notificação por e-mail');
+  assert.equal(email.chave, 'email/2026-12-04_aprovacao-juridico.eml');
+});
+
 test('explicação da IA é descartada se contrariar o veredito, citar documento inexistente ou não consultar', async () => {
   const fontes = await cenario2();
   const rodar = (saida, opcoes) => conferirComExplicacao({ fontes, usuarioId: 'ana.souza', contratoId: ID, agora: AGORA, chamarModelo: iaSimulada(saida, opcoes) });
@@ -163,6 +174,66 @@ test('explicação da IA é descartada se contrariar o veredito, citar documento
   const fora = await conferirComExplicacao({ fontes, usuarioId: 'ana.souza', contratoId: ID, agora: AGORA, chamarModelo: async () => { throw new Error('fora do ar'); } });
   assert.equal(fora.conferencia.veredito, 'PENDENTE');
   assert.equal(fora.explicacao.disponivel, false);
+});
+
+test('A5 barra perguntas sobre Faro e IDs externos antes de chamar a IA', async () => {
+  const fontes = fontesEmMemoria(DIR);
+  let chamadas = 0;
+  const chamarModelo = async () => {
+    chamadas += 1;
+    throw new Error('A IA não deveria ser chamada.');
+  };
+  for (const pergunta of [
+    'E o contrato da Faro Criativo, já pode enviar?',
+    'e o CTR-2099-0001?',
+  ]) {
+    const r = await conferirComExplicacao({
+      fontes,
+      usuarioId: 'ana.souza',
+      contratoId: ID,
+      pergunta,
+      chamarModelo,
+      agora: AGORA,
+      outrosContratos: [
+        {
+          id: 'CTR-2026-0152',
+          contraparte: 'Faro Criativo Comunicação (fictícia)',
+        },
+      ],
+    });
+    assert.deepEqual(r.explicacao, {
+      disponivel: true,
+      frases: [],
+      resposta: `Só respondo sobre o contrato ${ID}. Para outro contrato, abra ele pela sua carteira.`,
+      foraDoEscopo: true,
+    });
+    assert.equal(r.descarte, 'a pergunta citava outro contrato');
+    assert.equal(r.modelo, null);
+  }
+  assert.equal(chamadas, 0);
+});
+
+test('A6 descarta explicação da IA que menciona Faro', async () => {
+  const r = await conferirComExplicacao({
+    fontes: fontesEmMemoria(DIR),
+    usuarioId: 'ana.souza',
+    contratoId: ID,
+    pergunta: 'Explique a conferência.',
+    agora: AGORA,
+    outrosContratos: [
+      {
+        id: 'CTR-2026-0152',
+        contraparte: 'Faro Criativo Comunicação (fictícia)',
+      },
+    ],
+    chamarModelo: iaSimulada({
+      explicacao: ['Faro tem uma aprovação diferente [D1].'],
+      resposta: '',
+      documentos_citados: ['D1'],
+    }),
+  });
+  assert.equal(r.descarte, 'a IA citou outro contrato');
+  assert.equal(r.explicacao.disponivel, false);
 });
 
 // ---- rotas

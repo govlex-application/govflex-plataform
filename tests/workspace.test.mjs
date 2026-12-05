@@ -7,6 +7,7 @@ import {
   operar,
   carregarExemplo,
   elegibilidade,
+  visao,
 } from "../backend/src/workspace.mjs";
 import { perfis, iniciarDemo } from "../backend/src/auth.mjs";
 import { validarAnalise, analisar } from "../backend/src/revisao-ia.mjs";
@@ -362,11 +363,56 @@ test("configuração corporativa ausente bloqueia acesso e desativa perfis de de
   assert.equal(d.statusCode, 404);
 });
 
-test("exemplo carrega referências e aprovação fictícia da versão anterior", async () => {
+test("Ana carrega DataPonte e TransLeste, com a versão 2 da TransLeste pendente de revisão", async () => {
   const c = await carregarExemplo(repo, ana);
+  const carteira = await operar({ repo, user: ana, acao: "listar", body: {} });
   assert.equal(c.versoes.length, 2);
-  assert.equal(c.elegibilidade.pode, false);
   assert.equal(c.aprovacoes[0].simulado, true);
+  assert.deepEqual(
+    carteira.contratos.map((contrato) => contrato.contraparte).sort(),
+    ["DataPonte Tecnologia (fictícia)", "TransLeste Logística (fictícia)"],
+  );
+  const transLeste = carteira.contratos.find((contrato) =>
+    contrato.contraparte.startsWith("TransLeste"),
+  );
+  assert.equal(transLeste.versoes.length, 2);
+  assert.equal(transLeste.aprovacoes.length, 1);
+  assert.equal(transLeste.aprovacoes[0].versaoId, transLeste.versoes[0].id);
+  assert.equal(transLeste.elegibilidade.pode, false);
+  assert.match(transLeste.elegibilidade.motivo, /revisão/);
+  await assert.rejects(carregarExemplo(repo, ana), { status: 409 });
+});
+
+test("Carla carrega só Faro e não vê contratos nem eventos de outras carteiras", async () => {
+  await carregarExemplo(repo, ana);
+  const faro = await carregarExemplo(repo, carla);
+  const state = await repo.ler(carla.organizacao);
+  const carteiraCarla = visao(state, carla);
+  assert.equal(faro.carteira, "Agências");
+  assert.equal(faro.contraparte, "Faro Criativo Comunicação (fictícia)");
+  assert.equal(faro.objeto, "Campanha de Natal 2026");
+  assert.equal(faro.valor, 380000);
+  assert.equal(faro.versoes.length, 1);
+  assert.equal(faro.elegibilidade.pode, true);
+  assert.deepEqual(
+    carteiraCarla.contratos.map((contrato) => contrato.contraparte),
+    ["Faro Criativo Comunicação (fictícia)"],
+  );
+  assert.doesNotMatch(
+    JSON.stringify(carteiraCarla),
+    /DataPonte|TransLeste|Fornecedores TI|Logística/,
+  );
+  await assert.rejects(carregarExemplo(repo, carla), { status: 409 });
+});
+
+test("perfil sem carteira com exemplo recebe mensagem de acesso", async () => {
+  await assert.rejects(
+    carregarExemplo(repo, { ...carla, carteiras: [] }),
+    (err) =>
+      err.status === 403 &&
+      err.message ===
+        "Seu perfil não tem uma carteira com exemplo disponível.",
+  );
 });
 
 test("PDF com texto: preserva número da página e original", async () => {
