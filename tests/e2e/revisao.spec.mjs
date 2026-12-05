@@ -38,6 +38,22 @@ test("revisão, aprovação por outra pessoa, encaminhamento e carteira restrita
     await item.getByRole("button", { name: "Registrar revisão" }).click();
     await expect(item.locator(".badge")).toHaveText("conferida");
   }
+  await page.getByRole("button", { name: "Trocar perfil" }).click();
+  await page.getByLabel("Perfil da demonstração").selectOption("joao.prado");
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await page
+    .getByRole("button", { name: /Devolvida para sua resposta/ })
+    .click();
+  await page
+    .getByLabel("Sua resposta")
+    .fill("Conferi os pontos indicados e atualizei as informações.");
+  await page
+    .getByRole("button", { name: "Responder à devolução" })
+    .click();
+  await page.getByRole("button", { name: "Trocar perfil" }).click();
+  await page.getByLabel("Perfil da demonstração").selectOption("ana.souza");
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await page.locator("#contracts button").first().click();
   await page
     .getByRole("button", { name: "Solicitar aprovação da versão 2" })
     .click();

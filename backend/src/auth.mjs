@@ -27,7 +27,7 @@ export const perfis = [
     id: "joao.prado",
     nome: "João Prado",
     organizacao: "nimbus",
-    carteiras: ["Fornecedores TI"],
+    carteiras: ["Fornecedores TI", "Logística"],
     papel: "solicitante",
     limite: 0,
   },
