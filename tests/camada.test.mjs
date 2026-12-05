@@ -146,6 +146,7 @@ test('explicação da IA é descartada se contrariar o veredito, citar documento
   for (const [saida, opcoes] of [
     [{ explicacao: ['O contrato está liberado [D1].'], documentos_citados: ['D1'] }],
     [{ explicacao: ['Veja o documento [D99].'], documentos_citados: ['D99'] }],
+    [{ explicacao: ['Há pendência.'], documentos_citados: 'D99' }],
     [{ explicacao: ['Há pendência [D1].'], documentos_citados: ['D1'] }, { semFerramenta: true }]
   ]) {
     const r = await rodar(saida, opcoes);

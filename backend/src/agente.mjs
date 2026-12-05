@@ -105,7 +105,8 @@ export async function conferirComExplicacao({ fontes, usuarioId, contratoId, per
     // o modelo às vezes devolve texto no lugar da lista
     ia.explicacao = (Array.isArray(ia.explicacao) ? ia.explicacao : [ia.explicacao]).filter((f) => typeof f === 'string' && f.trim());
     ia.resposta = typeof ia.resposta === 'string' ? ia.resposta : '';
-    ia.documentos_citados = Array.isArray(ia.documentos_citados) ? ia.documentos_citados.map(String) : [];
+    // lista ou texto solto: o que importa é todo D<n> citado passar pela conferência de existência
+    ia.documentos_citados = Array.isArray(ia.documentos_citados) ? ia.documentos_citados.map(String) : (String(ia.documentos_citados ?? '').match(/D\d+/g) || []);
     if (!ia.explicacao.length) throw new Error('explicação vazia');
     const frases = [...ia.explicacao, ia.resposta];
     const ids = new Set(conferencia.documentos.map((d) => d.id));
