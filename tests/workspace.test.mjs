@@ -1,12 +1,14 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import JSZip from "jszip";
+import { PDFDocument } from "pdf-lib";
 import { memoria } from "../backend/src/repositorio.mjs";
 import { extrair, comparar } from "../backend/src/documentos.mjs";
 import {
   operar,
   carregarExemplo,
   elegibilidade,
+  posicaoMarcaDagua,
   visao,
 } from "../backend/src/workspace.mjs";
 import { perfis, iniciarDemo } from "../backend/src/auth.mjs";
@@ -26,12 +28,15 @@ const textoA =
 const textoB = textoA
   .replace("trinta dias", "sessenta dias")
   .replace(/\n\n## Cláusula 2[\s\S]+/, "");
-function makePdf(text) {
+function makePdf(
+  text,
+  { mediaBox = "[0 0 612 792]", cropBox = "" } = {},
+) {
   const stream = `BT /F1 12 Tf 50 750 Td (${text.replace(/[\\()]/g, "\\$&")}) Tj ET`;
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+    `<< /Type /Page /Parent 2 0 R /MediaBox ${mediaBox}${cropBox ? ` /CropBox ${cropBox}` : ""} /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>`,
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
     `<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}\nendstream`,
   ];
@@ -651,6 +656,20 @@ test("PDF sem aprovação mantém páginas e inclui marca d'água", async () => 
   assert.equal(marcado.segmentos.length, original.segmentos.length);
   if (marcado.texto.includes("VERSÃO NÃO APROVADA"))
     assert.match(marcado.texto, /VERSÃO NÃO APROVADA/);
+});
+
+test("posição da marca PDF usa cropBox deslocada", async () => {
+  const bytes = makePdf("Texto para a minuta.", {
+    mediaBox: "[0 0 600 800]",
+    cropBox: "[100 100 400 400]",
+  });
+  const documento = await PDFDocument.load(bytes);
+  const cropBox = documento.getPages()[0].getCropBox();
+  const posicao = posicaoMarcaDagua(cropBox);
+  assert.ok(posicao.x >= cropBox.x);
+  assert.ok(posicao.x <= cropBox.x + cropBox.width);
+  assert.ok(posicao.y >= cropBox.y);
+  assert.ok(posicao.y <= cropBox.y + cropBox.height);
 });
 
 test("formato inesperado sem aprovação não libera o binário", async () => {
