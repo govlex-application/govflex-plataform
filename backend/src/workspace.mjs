@@ -99,6 +99,33 @@ function nomeComMarcaDagua(nome) {
     ? `${nome.slice(0, ponto)}-NAO-APROVADA${nome.slice(ponto)}`
     : `${nome}-NAO-APROVADA`;
 }
+function encontrarSecaoFinal(conteudoCorpo) {
+  const tags = /<(\/?)w:sectPr(?=[\s>\/])[^>]*?(\/?)>/g;
+  const secoes = [];
+  let profundidade = 0;
+  let inicioSecao = null;
+  for (const tag of conteudoCorpo.matchAll(tags)) {
+    const fimTag = tag.index + tag[0].length;
+    if (tag[1]) {
+      if (profundidade === 0) continue;
+      profundidade -= 1;
+      if (profundidade === 0 && inicioSecao !== null) {
+        secoes.push({ inicio: inicioSecao, fim: fimTag });
+        inicioSecao = null;
+      }
+    } else if (tag[2]) {
+      if (profundidade === 0)
+        secoes.push({ inicio: tag.index, fim: fimTag });
+    } else {
+      if (profundidade === 0) inicioSecao = tag.index;
+      profundidade += 1;
+    }
+  }
+  const secaoFinal = secoes.at(-1);
+  return secaoFinal && /^\s*$/.test(conteudoCorpo.slice(secaoFinal.fim))
+    ? secaoFinal
+    : null;
+}
 async function aplicarMarcaDagua(v) {
   const bytes = Buffer.from(v.base64, "base64");
   const ext = v.nome.toLowerCase().split(".").pop();
@@ -121,17 +148,10 @@ async function aplicarMarcaDagua(v) {
     const inicioCorpo = corpo.index + corpo[0].length;
     const fimCorpo = xml.indexOf("</w:body>", inicioCorpo);
     const conteudoCorpo = xml.slice(inicioCorpo, fimCorpo);
-    const inicioSecaoFinal = conteudoCorpo.lastIndexOf("<w:sectPr");
-    const secaoFinal =
-      inicioSecaoFinal >= 0 &&
-      /^<w:sectPr\b(?:[^>]*\/>|[^>]*>[\s\S]*?<\/w:sectPr>)\s*$/.test(
-        conteudoCorpo.slice(inicioSecaoFinal),
-      )
-        ? inicioSecaoFinal
-        : -1;
+    const secaoFinal = encontrarSecaoFinal(conteudoCorpo);
     xml = `${xml.slice(0, inicioCorpo)}${paragrafo}${xml.slice(inicioCorpo)}`;
-    if (secaoFinal >= 0) {
-      const posicaoSecao = inicioCorpo + secaoFinal + paragrafo.length;
+    if (secaoFinal) {
+      const posicaoSecao = inicioCorpo + secaoFinal.inicio + paragrafo.length;
       xml = `${xml.slice(0, posicaoSecao)}${paragrafo}${xml.slice(posicaoSecao)}`;
     } else {
       const fimComMarca = xml.indexOf("</w:body>", inicioCorpo);

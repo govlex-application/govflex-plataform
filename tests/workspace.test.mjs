@@ -648,6 +648,46 @@ test("marca d'água DOCX preserva sectPr intermediário", async () => {
   assert.ok(filhosDiretos[1].includes(secaoIntermediaria));
 });
 
+test("marca d'água DOCX fica fora do histórico de sectPr", async () => {
+  const marca = "VERSÃO NÃO APROVADA – não use para assinatura";
+  const paragrafoMarca = `<w:p><w:r><w:rPr><w:b/><w:color w:val="C00000"/></w:rPr><w:t>${marca}</w:t></w:r></w:p>`;
+  const paragrafoOriginal =
+    "<w:p><w:r><w:t>Texto da minuta.</w:t></w:r></w:p>";
+  const secaoFinal =
+    '<w:sectPr w:rsidR="final"><w:pgSz w:w="12240" w:h="15840"/><w:sectPrChange w:id="1"><w:sectPr w:rsidR="anterior"><w:pgSz w:w="10000" w:h="15000"/></w:sectPr></w:sectPrChange></w:sectPr>';
+  const zip = new JSZip();
+  zip.file(
+    "[Content_Types].xml",
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+  );
+  zip.file(
+    "word/document.xml",
+    `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragrafoOriginal}${secaoFinal}</w:body></w:document>`,
+  );
+  const bytes = await zip.generateAsync({ type: "nodebuffer" });
+  const c = await create();
+  const minuta = await op("anexar", {
+    contratoId: c.id,
+    nome: "minuta.docx",
+    base64: bytes.toString("base64"),
+  });
+  const documento = await op("documento", {
+    contratoId: c.id,
+    versaoId: minuta.versoes[0].id,
+  });
+  const marcado = await JSZip.loadAsync(Buffer.from(documento.base64, "base64"));
+  const xml = await marcado.file("word/document.xml").async("string");
+  const corpo = xml.match(/<w:body(?:\s[^>]*)?>([\s\S]*?)<\/w:body>/)[1];
+  assert.equal(
+    corpo,
+    `${paragrafoMarca}${paragrafoOriginal}${paragrafoMarca}${secaoFinal}`,
+  );
+  assert.equal(corpo.split(marca).length - 1, 2);
+  assert.ok(corpo.startsWith(paragrafoMarca));
+  assert.ok(corpo.endsWith(secaoFinal));
+  assert.ok(!secaoFinal.includes("<w:p>"));
+});
+
 test("DOCX marcado comprime texto repetido", async () => {
   const zip = new JSZip();
   const texto = "Texto repetido de contrato. ".repeat(2000);
