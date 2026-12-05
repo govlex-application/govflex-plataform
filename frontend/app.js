@@ -29,7 +29,7 @@ const mostrar = (id, sim) => $(id).classList.toggle('oculto', !sim);
 async function api(caminho, opcoes) {
   const r = await fetch(caminho, opcoes);
   const corpo = await r.json().catch(() => ({}));
-  if (!r.ok && r.status !== 403) throw new Error(corpo.erro || 'falha');
+  if (!r.ok && r.status !== 403 && r.status !== 409) throw new Error(corpo.erro || 'falha');
   return corpo;
 }
 const post = (caminho, dados) => api(caminho, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(dados) });

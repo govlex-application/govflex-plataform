@@ -108,6 +108,13 @@ export async function handler(evento) {
       // o registro de envio amarra arquivo, aprovações, política e signatários
       const atual = await fontes.ler(CHAVE_REGISTRO(contratoId));
       const cadastro = JSON.parse(atual.conteudo);
+      // se o cadastro mudou entre a conferência e a gravação, o envio não vale
+      const versaoAtual = cadastro.versoes.find((v) => v.versao === cadastro.versaoFinal);
+      if (cadastro.versaoFinal !== c.contrato.versaoFinal || versaoAtual?.hashSha256 !== c.contrato.hashSha256 || cadastro.statusAssinatura === 'enviado') {
+        const motivo = 'O cadastro do contrato mudou durante o envio. Confira de novo.';
+        await trilha.registrar({ tipo: 'recusa', usuarioId, contratoId, texto: `Envio recusado a ${quem}: ${motivo}` });
+        return resposta(409, { enviado: false, mensagem: `Envio recusado. ${motivo}` });
+      }
       const enviadoEm = agora.toISOString();
       cadastro.statusAssinatura = 'enviado';
       cadastro.envio = {
