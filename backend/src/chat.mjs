@@ -641,6 +641,40 @@ function detalheContratoAutorizado({ escopo, state, user, contratoId, agora }) {
   };
 }
 
+function encontrarIndiceNormalizado(texto, termoNorm) {
+  if (!termoNorm) return -1;
+  let norm = "";
+  const mapa = [];
+  for (let i = 0; i < texto.length; i += 1) {
+    const pedaco = texto[i]
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase();
+    for (let j = 0; j < pedaco.length; j += 1) {
+      norm += pedaco[j];
+      mapa.push(i);
+    }
+  }
+  const idx = norm.indexOf(termoNorm);
+  return idx >= 0 ? mapa[idx] : -1;
+}
+
+function recortarTrecho(texto, termosNorm, limite) {
+  const bruto = String(texto || "");
+  if (bruto.length <= limite) return bruto;
+  let melhor = -1;
+  for (const t of termosNorm || []) {
+    const idx = encontrarIndiceNormalizado(bruto, t);
+    if (idx >= 0 && (melhor < 0 || idx < melhor)) melhor = idx;
+  }
+  if (melhor < 0 || melhor < limite * 0.7) {
+    return `${bruto.slice(0, limite).trimEnd()}…`;
+  }
+  const inicio = Math.max(0, melhor - Math.floor(limite * 0.3));
+  const fim = Math.min(bruto.length, inicio + limite);
+  return `${inicio > 0 ? "…" : ""}${bruto.slice(inicio, fim).trim()}${fim < bruto.length ? "…" : ""}`;
+}
+
 function lerTrechoMinutaAutorizada({ escopo, contratoId, versaoNumero, termo }) {
   const c = escopo.find((item) => item.id === contratoId);
   if (!c) return null;
@@ -673,7 +707,7 @@ function lerTrechoMinutaAutorizada({ escopo, contratoId, versaoNumero, termo }) 
   const trechos = [];
   let chars = 0;
   for (const s of filtrados) {
-    const texto = String(s.texto || "").slice(0, 1800);
+    const texto = recortarTrecho(s.texto, termoNorm ? [termoNorm] : [], 1800);
     if (chars + texto.length > 8000 && trechos.length > 0) break;
     trechos.push({ local: s.local, texto });
     chars += texto.length;
@@ -824,7 +858,7 @@ function respostaLocal({ escopo, state, user, mensagem, agora }) {
     const hits = buscarSegmentosPorPalavras(c, termosBusca);
     for (const h of hits) {
       achadosTexto.push(
-        `- ${c.contraparte} (versão ${h.versao.numero}, ${h.segmento.local}): ${h.segmento.texto.slice(0, 260).replace(/\s+/g, " ").trim()}`,
+        `- ${c.contraparte} (versão ${h.versao.numero}, ${h.segmento.local}): ${recortarTrecho(h.segmento.texto, termosBusca, 260).replace(/\s+/g, " ").trim()}`,
       );
       if (!citadosBusca.some((x) => x.id === c.id)) {
         citadosBusca.push({

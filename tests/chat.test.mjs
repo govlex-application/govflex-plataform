@@ -456,3 +456,88 @@ test("links do chat preservam a versão anterior consultada via ler_trecho_minut
   assert.equal(r.contratosCitados[0].versaoNumero, 1);
   assert.equal(r.contratosCitados[0].versaoId, v1.id);
 });
+
+test("busca em páginas longas recorta janela ao redor da cláusula encontrada", async () => {
+  const textoLongo = `${"Texto introdutório padrão do contrato. ".repeat(70)}Cláusula 14 - Rescisão: multa rescisória de 15% sobre o saldo remanescente.`;
+  const state = {
+    revisao: 1,
+    contratos: [
+      {
+        id: "ctr-longo",
+        organizacao: carla.organizacao,
+        carteira: "Agências",
+        contraparte: "Agência Longo Texto",
+        objeto: "Campanha",
+        valor: 100000,
+        moeda: "BRL",
+        versoes: [
+          {
+            id: "v-longo-1",
+            numero: 1,
+            nome: "CTR-2026-8888_v1.pdf",
+            hash: "h-longo",
+            extracao: { status: "ok" },
+            segmentos: [{ local: "Página 1", texto: textoLongo }],
+          },
+        ],
+        comparacoes: [],
+        politicas: [],
+        solicitacoes: [],
+        aprovacoes: [],
+        encaminhamentos: [],
+      },
+    ],
+    eventos: [],
+  };
+
+  let trechoRecebido = null;
+  let passo = 0;
+  await conversarSobreContratos({
+    state,
+    user: carla,
+    contratoId: "ctr-longo",
+    mensagem: "Qual a cláusula de rescisão?",
+    chamarModelo: async ({ messages }) => {
+      passo += 1;
+      if (passo === 1) {
+        return {
+          stopReason: "tool_use",
+          output: {
+            message: {
+              role: "assistant",
+              content: [
+                {
+                  toolUse: {
+                    toolUseId: "t-longo",
+                    name: "ler_trecho_minuta",
+                    input: { contratoId: "ctr-longo", termo: "rescisão" },
+                  },
+                },
+              ],
+            },
+          },
+        };
+      }
+      const resTool = messages.at(-1).content[0].toolResult.content[0].json;
+      trechoRecebido = resTool.trechos[0]?.texto || "";
+      return {
+        stopReason: "end_turn",
+        output: {
+          message: {
+            role: "assistant",
+            content: [{ text: "A cláusula 14 prevê multa rescisória de 15%." }],
+          },
+        },
+      };
+    },
+  });
+  assert.match(trechoRecebido, /multa rescisória de 15%/);
+
+  const rSim = await conversarSobreContratos({
+    state,
+    user: carla,
+    contratoId: "ctr-longo",
+    mensagem: "O que diz sobre rescisão?",
+  });
+  assert.match(rSim.resposta, /multa rescisória de 15%/);
+});
