@@ -845,6 +845,69 @@ test("anexar nova versão fecha devolução aberta e registra o evento", async (
   );
 });
 
+test("devolução supera solicitação pendente e bloqueia aprovação", async () => {
+  let c = await setup();
+  c = await op("anexar", { contratoId: c.id, ...base(textoB) }, joao);
+  c = await op("comparar", {
+    contratoId: c.id,
+    referenciaId: c.versoes[0].id,
+    candidataId: c.versoes[1].id,
+  });
+  const alteracaoIds = c.comparacoes[0].alteracoes.map((a) => a.id);
+  for (const alteracaoId of alteracaoIds) {
+    c = await op("revisar", {
+      contratoId: c.id,
+      comparacaoId: c.comparacoes[0].id,
+      alteracaoId,
+      decisao: "conferida",
+    });
+  }
+  c = await op("solicitar", {
+    contratoId: c.id,
+    versaoId: c.versoes[1].id,
+  });
+  const solicitacaoId = c.solicitacoes.at(-1).id;
+  c = await op("revisar", {
+    contratoId: c.id,
+    comparacaoId: c.comparacoes[0].id,
+    alteracaoId: alteracaoIds[0],
+    decisao: "ajustar",
+    comentario: "Revise este trecho.",
+  });
+  assert.equal(c.solicitacoes.at(-1).status, "superada");
+  const state = await repo.ler(ana.organizacao);
+  const evento = state.eventos.find(
+    (e) => e.tipo === "versao_devolvida" && e.versaoId === c.versoes[1].id,
+  );
+  assert.equal(evento.superouSolicitacao, true);
+  await assert.rejects(
+    op(
+      "aprovar",
+      {
+        contratoId: c.id,
+        solicitacaoId,
+        decisao: "aprovar",
+        justificativa: "Conferido.",
+      },
+      marina,
+    ),
+    {
+      status: 409,
+      message:
+        "A versão foi devolvida a João Prado. Aguarde a resposta ou uma nova versão.",
+    },
+  );
+  const documento = await op("documento", {
+    contratoId: c.id,
+    versaoId: c.versoes[1].id,
+  });
+  assert.equal(documento.aprovada, false);
+  assert.match(
+    Buffer.from(documento.base64, "base64").toString(),
+    /VERSÃO NÃO APROVADA – não use para assinatura/,
+  );
+});
+
 test("rota responder aceita a sessão do autor da versão", async () => {
   let c = await setup();
   c = await op("anexar", { contratoId: c.id, ...base(textoB) }, joao);

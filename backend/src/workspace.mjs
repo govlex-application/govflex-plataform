@@ -408,6 +408,15 @@ export async function operar({ repo, user, acao, body, chamarModelo }) {
       revisadoEm: now(),
     });
     if (comentario || body.decisao === "ajustar") {
+      const superouSolicitacao = c.solicitacoes.some(
+        (s) =>
+          s.versaoId === candidata.id &&
+          s.status === "pendente",
+      );
+      c.solicitacoes.forEach((s) => {
+        if (s.versaoId === candidata.id && s.status === "pendente")
+          s.status = "superada";
+      });
       if (candidata.devolucao?.aberta) {
         if (!candidata.devolucao.alteracaoIds.includes(change.id))
           candidata.devolucao.alteracaoIds.push(change.id);
@@ -425,6 +434,7 @@ export async function operar({ repo, user, acao, body, chamarModelo }) {
         para: candidata.autor,
         alteracaoId: change.id,
         comentario,
+        superouSolicitacao,
       });
     }
     registrar(state, user, c, "alteracao_revisada", {
@@ -504,11 +514,13 @@ export async function operar({ repo, user, acao, body, chamarModelo }) {
   } else if (acao === "aprovar") {
     if (user.papel !== "aprovador" || c.valor > user.limite)
       throw erro(403, "Seu perfil não tem alçada para este valor.");
-    const s = c.solicitacoes.find(
-      (s) => s.id === body.solicitacaoId && s.status === "pendente",
-    );
+    const s = c.solicitacoes.find((s) => s.id === body.solicitacaoId);
+    const versaoSolicitada = s && c.versoes.find((v) => v.id === s.versaoId);
+    if (versaoSolicitada?.devolucao?.aberta)
+      throw erro(409, mensagemDevolucao(versaoSolicitada));
     if (
       !s ||
+      s.status !== "pendente" ||
       s.versaoId !== c.versoes.at(-1)?.id ||
       s.politicaId !== policy(c)?.id
     )
