@@ -19,7 +19,7 @@ export const perfis = [
     id: "marina.castro",
     nome: "Marina Castro",
     organizacao: "nimbus",
-    carteiras: ["Fornecedores TI"],
+    carteiras: ["Fornecedores TI", "Agências", "Logística"],
     papel: "aprovador",
     limite: 2000000,
   },
