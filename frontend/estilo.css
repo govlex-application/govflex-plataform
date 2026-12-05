@@ -19,7 +19,7 @@ ul, ol, dl, dd { list-style:none; margin:0; padding:0; }
 .marca { font-family:var(--titulo); font-weight:700; font-size:1.15rem; }
 .quem { font-size:.82rem; display:flex; align-items:center; justify-content:flex-end; gap:8px; flex:1; min-width:0; }
 .quem select { font:inherit; font-size:.9rem; min-height:44px; flex:0 1 auto; min-width:0; max-width:52vw; padding:6px 8px; border:0; border-radius:4px; background:#fff; color:var(--tinta); }
-.faixa { background:var(--ocre-f); color:#4f3400; font-size:.82rem; line-height:1.4; padding:8px 16px; }
+.faixa { position:sticky; top:0; z-index:5; background:var(--ocre-f); color:#4f3400; font-size:.82rem; line-height:1.4; padding:8px 16px; }
 
 main { max-width:1000px; margin:0 auto; padding:22px 16px 8px; display:flex; flex-direction:column; gap:28px; }
 .abertura { display:flex; gap:32px; align-items:flex-end; justify-content:space-between; }
@@ -60,7 +60,7 @@ input { flex:1; min-width:0; font:inherit; min-height:48px; padding:10px 12px; b
 #resultado { display:flex; flex-direction:column; gap:28px; }
 
 /* O veredito é o ponto alto da página: bloco de cor cheia. */
-.veredito { scroll-margin-top:8px; margin:0 -16px; padding:22px 16px; background:var(--tinta); color:#fff; display:grid; gap:10px; }
+.veredito { scroll-margin-top:84px; margin:0 -16px; padding:22px 16px; background:var(--tinta); color:#fff; display:grid; gap:10px; }
 .veredito.LIBERADO { background:var(--verde); }
 .veredito.PENDENTE { background:var(--ocre); }
 .veredito.RETIDO { background:var(--vinho); }

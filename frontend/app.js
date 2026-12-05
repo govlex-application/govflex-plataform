@@ -53,6 +53,9 @@ async function carregarCabecalho() {
          <div><dt>Situação</dt><dd>${esc(c.situacao)}</dd></div>
        </dl>`
     : `<h2>${esc(e.contratoId)}</h2><p>Seu perfil não tem acesso aos dados deste contrato.</p>`;
+  // o roteiro descreve as versões do contrato, então só aparece pra quem tem acesso
+  mostrar('roteiro', Boolean(c));
+  mostrar('comeco', Boolean(c) && !ultima);
 }
 
 async function carregarAtos() {
@@ -167,7 +170,7 @@ async function conferir(cenario, pergunta) {
     const c = await post('/api/conferir', { usuarioId: perfilId(), pergunta: pergunta || undefined });
     ocupado(false);
     desenhar(c);
-    if (pergunta) document.querySelector('.explicacao').open = true;
+    document.querySelector('.explicacao').open = Boolean(pergunta);
   } catch {
     ocupado(false);
     mostrar('falha', true);
