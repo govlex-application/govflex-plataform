@@ -89,7 +89,7 @@ export async function handler(evento) {
         fontes: c.fontesConsultadas, modelo: r.modelo, duracaoMs: Date.now() - inicio
       });
       if (r.descarte) await trilha.registrar({ tipo: 'ia', usuarioId, contratoId, texto: `Explicação da IA descartada: ${r.descarte}.` });
-      return resposta(200, { ...paraTela(c), explicacao: r.explicacao });
+      return resposta(200, { ...paraTela(c), explicacao: r.explicacao && { ...r.explicacao, modelo: r.modelo } });
     }
 
     // envio para assinatura: a conferência roda de novo aqui, não confia no que a tela mostrou

@@ -104,6 +104,7 @@ function desenharVerificacoes(c) {
 function desenharExplicacao(e) {
   mostrar('blocoExplicacao', Boolean(e));
   if (!e) return;
+  $('origemIA').textContent = e.modelo ? `Texto gerado agora pelo Claude, no Amazon Bedrock (modelo ${e.modelo}),` : 'Texto gerado por IA';
   $('explicacao').innerHTML = e.frases.map((f) => `<li>${esc(f)}</li>`).join('');
   $('respostaIA').textContent = e.resposta || '';
   mostrar('respostaIA', Boolean(e.resposta));
