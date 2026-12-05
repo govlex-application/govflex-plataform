@@ -155,6 +155,13 @@ test("dicas guiadas em balão no primeiro contato e reabertura", async ({
   await bubble.getByRole("button", { name: "Anterior" }).click();
   await expect(bubble.locator(".tour-title")).toHaveText("Cadastrar contrato");
 
+  await page.getByRole("button", { name: "Novo", exact: true }).click();
+  await expect(page.locator("#createDialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#createDialog")).toBeHidden();
+  await expect(bubble).toBeVisible();
+  await expect(bubble.locator(".tour-title")).toHaveText("Cadastrar contrato");
+
   await page.setViewportSize({ width: 390, height: 844 });
   expect(
     await page.evaluate(
@@ -181,11 +188,14 @@ test("dicas guiadas em balão no primeiro contato e reabertura", async ({
   }
   await expect(page.locator('[data-tour="documentos"]')).toBeVisible();
 
-  await page.getByRole("button", { name: "Guia da página" }).click();
+  await page.getByRole("button", { name: "Guia da página" }).focus();
+  await page.keyboard.press("Enter");
   await expect(bubble).toBeVisible();
   const stepText = await bubble.locator(".tour-step").textContent();
   const total = Number(stepText.match(/de (\d+)/)?.[1] || 0);
   expect(total).toBeGreaterThanOrEqual(10);
+  await page.keyboard.press("ArrowRight");
+  await expect(bubble.locator(".tour-title")).toHaveText("Buscar na carteira");
 
   await page.goto("/demo.html");
   await page.locator('[data-perfil="ana.souza"]').click();
@@ -197,6 +207,16 @@ test("dicas guiadas em balão no primeiro contato e reabertura", async ({
   await demoBubble.getByRole("button", { name: "Próximo" }).click();
   await expect(demoBubble.locator(".tour-title")).toHaveText(
     "Roteiro dos testes",
+  );
+  await demoBubble.getByRole("button", { name: "Próximo" }).click();
+  await demoBubble.getByRole("button", { name: "Próximo" }).click();
+  await expect(demoBubble.locator(".tour-title")).toHaveText(
+    "Registro de atos",
+  );
+  await page.locator("#teste1").click();
+  await expect(page.locator("#resultado")).toBeVisible();
+  await expect(demoBubble.locator(".tour-title")).toHaveText(
+    "Registro de atos",
   );
   await demoBubble.getByRole("button", { name: "Pular" }).click();
   await expect(demoBubble).toBeHidden();
